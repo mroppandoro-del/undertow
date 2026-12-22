@@ -1,18 +1,34 @@
 # Push a tag like v0.1.0 and this builds Undertow for Windows, Mac and Linux and puts the files
-# on the Releases page.
+# on the Releases page, each as soon as it is ready: a busy or failed system doesn't hold up the
+# others. To redo one, run it by hand with the tag.
 name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs: { tag: { description: "Tag to build, like v0.1.0", required: true } }
 permissions:
   contents: write
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  NOTES: |
+    Pages stop hanging, and updates stop downloading what you already have.
+
+    - **Windows:** download `Undertow.exe` and double-click it. If Windows warns you: *More info*, then *Run anyway* (Undertow isn't signed with a paid certificate).
+    - **Mac:** download `Undertow-Mac.tar.gz`, open it, double-click `Undertow`, then allow it in *System Settings, Privacy & Security*.
+    - **Linux:** download `Undertow-Linux.tar.gz`, unpack it, run `./Undertow`.
+
+    Close its window and everything is back the way it was. This is the first public version: if something is off, open an issue.
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { os: windows-latest, targets: x86_64-pc-windows-msvc, file: Undertow.exe }
-          - { os: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin, file: Undertow-Mac.tar.gz }
+          - { os: macos-15-intel, targets: aarch64-apple-darwin x86_64-apple-darwin, file: Undertow-Mac.tar.gz }
           - { os: ubuntu-22.04, targets: x86_64-unknown-linux-gnu, file: Undertow-Linux.tar.gz }
     runs-on: ${{ matrix.os }}
     defaults: { run: { shell: bash } }
@@ -21,6 +37,7 @@ jobs:
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.tag || github.ref_name }}" }
       - name: Build
         run: for t in ${{ matrix.targets }}; do rustup target add $t; cargo build --release --locked -p undertow --target $t; done
       - name: Package
@@ -30,13 +47,13 @@ jobs:
             macOS) lipo -create -output Undertow target/*-apple-darwin/release/undertow; ./Undertow selftest; tar czf Undertow-Mac.tar.gz Undertow ;;
             Linux) cp target/x86_64-unknown-linux-gnu/release/undertow Undertow; ./Undertow selftest; tar czf Undertow-Linux.tar.gz Undertow ;;
           esac
-      - uses: actions/upload-artifact@v4
-        with: { name: "${{ matrix.file }}", path: "${{ matrix.file }}" }
-  publish:
+      - name: Publish
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Undertow $TAG" --notes "$NOTES" || sleep 5
+          gh release upload "$TAG" "${{ matrix.file }}" --clobber
+  sums:
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with: { merge-multiple: true }
-      - run: sha256sum Undertow* > SHA256SUMS.txt && gh release create "$GITHUB_REF_NAME" Undertow* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --title "Undertow $GITHUB_REF_NAME" --generate-notes
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: gh release download "$TAG" --pattern "Undertow*" && sha256sum Undertow* > SHA256SUMS.txt && gh release upload "$TAG" SHA256SUMS.txt --clobber
