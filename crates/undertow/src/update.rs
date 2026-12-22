@@ -53,6 +53,9 @@ pub fn try_update(url: &str, out: &str, quiet: bool, progress: &Progress) -> Opt
 
 fn update_from(home: &str, url: &str, out: &Path, progress: &Progress) -> Result<Option<Outcome>, String> {
     let t0 = Instant::now();
+    let dir = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let here = archives(dir);
+    if here.is_empty() { return Ok(None); } // nothing to start from, so nothing to ask about
     // No list to be had (offline, blocked, none yet) is nothing to report: just download.
     let Ok(list) = fetch(&format!("{home}/updates.tsv"), 20 << 20, &["--compressed"]) else { return Ok(None) };
     let list = String::from_utf8(list).map_err(|e| e.to_string())?;
@@ -60,8 +63,7 @@ fn update_from(home: &str, url: &str, out: &Path, progress: &Progress) -> Result
     if offers.is_empty() { return Ok(None); }
     offers.sort_by_key(|o| o[4].parse::<u64>().unwrap_or(u64::MAX)); // smallest patch first
     // Do we have one of the versions these start from?
-    let dir = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let have: Vec<(String, PathBuf)> = archives(dir).into_iter().filter_map(|p| Some((hex(&archive::fingerprint(&archive::contents(&p).ok()?)), p))).collect();
+    let have: Vec<(String, PathBuf)> = here.into_iter().filter_map(|p| Some((hex(&archive::fingerprint(&archive::contents(&p).ok()?)), p))).collect();
     let Some((offer, old)) = offers.iter().find_map(|o| have.iter().find(|h| h.0 == o[1]).map(|h| (o, &h.1))) else { return Ok(None) };
 
     // What the real file holds, from its own site.
