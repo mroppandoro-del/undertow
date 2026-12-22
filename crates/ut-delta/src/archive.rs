@@ -144,6 +144,18 @@ fn parallel<T: Send>(n: usize, work: impl Fn(usize) -> Res<T> + Sync) -> Res<Vec
 /// "folder-1.2/bin/x" and "folder-1.3/bin/x" are the same file of two versions.
 fn inner(name: &[u8]) -> &[u8] { name.iter().position(|b| *b == b'/').map_or(name, |i| &name[i + 1..]) }
 
+/// A name without the parts that change from version to version (every piece with a digit in it):
+/// "Tool_v4.7-stable.exe" and "Tool_v4.8-stable.exe" both become "tool stable exe".
+fn versionless(name: &[u8]) -> Vec<u8> {
+    name.split(|b| !b.is_ascii_alphanumeric()).filter(|w| !w.is_empty() && !w.iter().any(u8::is_ascii_digit)).collect::<Vec<_>>().join(&b' ').to_ascii_lowercase()
+}
+
+/// How many bytes two names share at their start and end.
+fn alike(a: &[u8], b: &[u8]) -> usize {
+    let n = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    n + a[n..].iter().rev().zip(b[n..].iter().rev()).take_while(|(x, y)| x == y).count()
+}
+
 const MAGIC: &[u8; 8] = b"UTPATCH1";
 const SAME: u8 = 0;
 const PATCH: u8 = 1;
@@ -156,6 +168,8 @@ pub struct Report { pub files: usize, pub same: usize, pub patched: usize, pub f
 pub fn make(old: &Path, new: &Path, out: &Path) -> Res<Report> {
     let (a, b) = (contents(old)?, contents(new)?);
     let (mut by_content, mut by_name, mut by_inner) = (HashMap::new(), HashMap::new(), HashMap::new());
+    let mut by_versionless: HashMap<Vec<u8>, Vec<usize>> = HashMap::new();
+    for (i, e) in a.iter().enumerate() { if e.size > 0 { by_versionless.entry(versionless(&e.name)).or_default().push(i); } }
     for (i, e) in a.iter().enumerate() { by_content.insert((e.crc, e.size), i); by_name.insert(&e.name[..], i); by_inner.insert(inner(&e.name), i); }
     let old_data = |k: usize| plain(&a[k], &packed_bytes(old, &a[k])?);
     let items = parallel(b.len(), |i| -> Res<(u8, usize, [u8; 32], Vec<u8>)> {
@@ -163,7 +177,9 @@ pub fn make(old: &Path, new: &Path, out: &Path) -> Res<Report> {
         let data = plain(e, &packed_bytes(new, e)?)?;
         let sum = checksum(&data);
         if let Some(&k) = by_content.get(&(e.crc, e.size)) { if old_data(k)? == data { return Ok((SAME, k, sum, vec![])); } }
-        let from = by_name.get(&e.name[..]).or_else(|| by_inner.get(inner(&e.name))).copied();
+        let from = by_name.get(&e.name[..]).or_else(|| by_inner.get(inner(&e.name))).copied()
+            // Its name has changed: the old file whose name differs only in version numbers.
+            .or_else(|| by_versionless.get(&versionless(&e.name))?.iter().copied().max_by_key(|&k| (alike(&a[k].name, &e.name), std::cmp::Reverse(a[k].size.abs_diff(e.size)))));
         if let Some(k) = from {
             let o = old_data(k)?;
             if o.len() < crate::MAX_LEN && data.len() < crate::MAX_LEN {
@@ -340,6 +356,14 @@ mod tests {
             assert_eq!((&x.name, x.time), (&y.name, y.time));
             assert!(plain(x, &packed_bytes(&p("new.zip"), x).unwrap()) == plain(y, &packed_bytes(&p("out.zip"), y).unwrap()));
         }
+        // A version number in the file's own name doesn't hide what it is.
+        let tool: Vec<u8> = (0..200_000u64).map(|i| (i.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as u8).collect();
+        let mut tool2 = tool.clone(); tool2[77_777] ^= 1;
+        zip(&p("t1.zip"), &[("Tool_v4.7-stable_win32.exe", vec![5; 1000]), ("Tool_v4.7-stable_win64.exe", tool)]);
+        zip(&p("t2.zip"), &[("Tool_v4.8-stable_win64.exe", tool2)]);
+        let r = make(&p("t1.zip"), &p("t2.zip"), &p("t")).unwrap();
+        assert!(r.patched == 1 && r.patch_bytes < 1500, "{r:?}");
+        rebuild(&p("t1.zip"), &p("t"), &p("t3.zip")).unwrap();
         // A rebuilt archive is as good a starting point as a downloaded one.
         assert_eq!(make(&p("out.zip"), &p("new.zip"), &p("u2")).unwrap().same, 4);
         assert!(rebuild(&p("new.zip"), &p("u"), &p("x.zip")).unwrap_err().contains("different old version"));

@@ -108,6 +108,12 @@ pub fn run(a: &Args) -> Result<(), String> {
             let new = hex(&archive::fingerprint(&archive::contents(p(3)?)?));
             let name = format!("{}-{}.utp", &old[..16], &new[..16]);
             let r = archive::make(p(2)?, p(3)?, &dir.join(&name))?;
+            let full = p(3)?.metadata().map_err(|e| e.to_string())?.len();
+            if r.patch_bytes > full / 2 {
+                let _ = std::fs::remove_file(dir.join(&name));
+                println!("{name}: not worth it, {:.1} of {:.1} MB", r.patch_bytes as f64 / 1e6, full as f64 / 1e6);
+                return Ok(());
+            }
             let sum = hex(&ut_delta::sha256(&std::fs::read(dir.join(&name)).map_err(|e| e.to_string())?));
             let list = dir.join("updates.tsv");
             let mut text: String = std::fs::read_to_string(&list).unwrap_or_default().lines().filter(|l| !l.contains(&name)).map(|l| format!("{l}\n")).collect();
