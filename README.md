@@ -48,10 +48,11 @@ encrypted web server behind a simulated line; 13% is the loss once measured on a
   (it costs them about 6% of their speed).
 - **Never downloads what you already have.** Got last month's version of a program in your
   Downloads folder? The new one is mostly the same data, shifted around. Undertow fetches a tiny
-  patch and rebuilds the new version on your PC. Measured on a real ~65-85 Mbit/s line:
+  patch and rebuilds the new version on your PC. Measured on a real ~65-90 Mbit/s line:
 
   | update | full size | actually downloaded | normal download | with Undertow |
   |---|---|---|---|---|
+  | VSCodium 1.143.17183 to 1.143.17232 | 231.4 MB | **0.81 MB** | 22.5 s | **5.9 s** |
   | VS Code 1.95.1 to 1.95.2 | 144.7 MB | **0.69 MB** | 18.7 s | **3.9 s** |
   | VS Code 1.95.1 to 1.96.0 (big release) | 147.2 MB | **14.4 MB** | 18.8 s | **4.9 s** |
   | Node 22.10 to 22.11 | 34.2 MB | **2.07 MB** | 3.8 s | **1.9 s** |
@@ -60,7 +61,10 @@ encrypted web server behind a simulated line; 13% is the loss once measured on a
   contents on the program's own site. The archive around them is packed again, so a checksum
   published for the whole .zip won't match. Works for .zip and formats built on it, for the
   programs in [`updates/watch.json`](updates/watch.json): a GitHub job makes new patches every
-  day. (In the table above, the patches came from the same PC.)
+  day. (VSCodium's patch came
+  from there; for the other rows the patches came from the same PC.) How much it saves depends on
+  the program: Node 26.15.0 to 26.15.1 took 5.6 MB instead of 41.4 but was no quicker on this
+  line, and Godot 4.7 to 4.8 changed so much that no patch is worth making.
 - **Opens connections before you ask**, once it has learned which ones usually come next.
 - **Faster big downloads.** Paste a link on its page: 8 connections at once, resuming if one breaks.
 - **"Is it my Wi-Fi?"** A 10 second check with a plain answer.
