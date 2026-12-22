@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["crates/ut-core", "crates/ut-impair", "crates/ut-net", "crates/ut-tunnel", "crates/ut-twin", "crates/ut-delta", "crates/undertow"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+
+[profile.release]
+strip = true

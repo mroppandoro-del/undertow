@@ -1,0 +1,6 @@
+[
+  { "name": "Node.js", "from": "node", "file": "node-{v}-win-x64.zip" },
+  { "name": "VSCodium", "from": "github", "repo": "VSCodium/vscodium", "match": "VSCodium-win32-x64-[0-9.]+\\.zip" },
+  { "name": "Godot", "from": "github", "repo": "godotengine/godot", "match": "Godot_v[0-9.]+-stable_win64\\.exe\\.zip" },
+  { "name": "PowerShell", "from": "github", "repo": "PowerShell/PowerShell", "match": "PowerShell-7[0-9.]+-win-x64\\.zip" }
+]

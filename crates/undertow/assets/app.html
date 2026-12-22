@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Undertow</title>
+<style>
+:root { color-scheme: dark; --bg: #1c1626; --ink: #f3ecf7; --soft: #b9a9c9; --line: #3d3150; --rose: #ff8fa3; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
+main { max-width: 600px; margin: 0 auto; padding: 56px 20px 40px; }
+h1 { font-size: 40px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.02em; }
+h2 { font-size: 18px; margin: 0 0 4px; }
+p { margin: 0; color: var(--soft); }
+.note { color: var(--rose); margin-top: 12px; }
+button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 20px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+button:hover { border-color: var(--soft); }
+button.main { background: var(--rose); border-color: var(--rose); color: #2a0f18; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.row { display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+dl { display: grid; grid-template-columns: 1fr auto; margin: 40px 0 0; border-top: 1px solid var(--line); }
+dt, dd { margin: 0; padding: 12px 0; border-bottom: 1px solid var(--line); }
+dt { color: var(--soft); }
+dd { text-align: right; font-variant-numeric: tabular-nums; padding-left: 16px; }
+section { margin-top: 40px; }
+form { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+input { flex: 1 1 240px; min-width: 0; font: inherit; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: #251d33; color: var(--ink); }
+input::placeholder { color: #9486a6; }
+progress { width: 100%; height: 8px; margin-top: 14px; accent-color: var(--rose); }
+pre { white-space: pre-wrap; font: inherit; color: var(--soft); margin: 12px 0 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div aria-live="polite">
+    <h1 id="title">Connecting…</h1>
+    <p id="sub"></p>
+    <p class="note" id="note" hidden></p>
+  </div>
+  <div class="row">
+    <button class="main" id="switch" disabled>Turn off</button>
+    <button id="quit">Close Undertow</button>
+  </div>
+  <dl>
+    <dt>Coming in through Undertow</dt><dd id="speed">–</dd>
+    <dt>Lag right now</dt><dd id="lag">–</dd>
+    <dt>Connections opened</dt><dd id="opened">–</dd>
+    <dt>Secure pages opened by racing</dt><dd id="raced">–</dd>
+    <dt>Saved from a stall by a later lane</dt><dd id="rescued">–</dd>
+    <dt>Already open before you asked</dt><dd id="prewarmed">–</dd>
+  </dl>
+  <section>
+    <h2>Download a big file faster</h2>
+    <p>Paste the file's link. It's fetched over 8 connections at once and saved in Downloads.</p>
+    <form id="get"><input id="url" type="url" required placeholder="https://…" aria-label="Link to the file"><button>Download</button></form>
+    <progress id="bar" hidden max="1" value="0" aria-label="Download progress"></progress>
+    <p id="dl"></p>
+  </section>
+  <section>
+    <h2>Is it my Wi-Fi?</h2>
+    <p>A 10 second check of the hop between this computer and your router.</p>
+    <div class="row" style="margin-top:12px"><button id="wifi">Check my Wi-Fi</button></div>
+    <pre id="wifiout"></pre>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id), token = new URLSearchParams(location.search).get('t');
+let on = false, last = null, closed = false;
+const call = (path, body) => fetch(path, { method: path === '/state' ? 'GET' : 'POST', headers: { 'X-Undertow': token }, body });
+const mb = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(0) + ' MB';
+function show(s) {
+  on = s.on;
+  $('title').textContent = on ? 'Undertow is on' : 'Undertow is off';
+  $('sub').textContent = on ? 'Your browser and most apps now run through it.' : 'Your internet is running normally, without Undertow.';
+  $('note').hidden = !s.note; $('note').textContent = s.note;
+  $('switch').disabled = false; $('switch').textContent = on ? 'Turn off' : 'Turn on';
+  const now = performance.now();
+  if (last) $('speed').textContent = Math.max(0, (s.down - last.down) * 8 / (now - last.t) / 1000).toFixed(1) + ' Mbit/s';
+  last = { down: s.down, t: now };
+  $('lag').textContent = s.lag ? Math.round(s.lag) + ' ms' + (s.limit ? ' (holding big downloads back)' : '') : 'measured during big downloads';
+  $('opened').textContent = s.opened; $('rescued').textContent = s.rescued; $('raced').textContent = s.raced; $('prewarmed').textContent = s.prewarmed;
+  const d = s.download, busy = d && d.state === 'running';
+  $('bar').hidden = !busy;
+  if (d) {
+    if (busy && d.total) $('bar').value = d.got / d.total; else $('bar').removeAttribute('value');
+    $('dl').textContent = busy ? `${d.name}: ${mb(d.got)}${d.total ? ' of ' + mb(d.total) : ''}` : `${d.name}. ${d.state}`;
+  }
+  $('wifi').disabled = s.wifi === 'running';
+  $('wifiout').textContent = s.wifi === 'running' ? 'Checking…' : s.wifi;
+}
+async function tick() {
+  if (closed) return;
+  try { show(await (await call('/state')).json()); }
+  catch { $('title').textContent = 'Undertow is closed'; $('sub').textContent = 'Your internet is back to normal. Open Undertow again to switch it on.'; $('switch').disabled = true; last = null; }
+}
+$('switch').onclick = async () => { $('switch').disabled = true; try { show(await (await call(on ? '/off' : '/on')).json()); } catch { tick(); } };
+$('quit').onclick = async () => { try { await call('/quit'); } catch {} setTimeout(tick, 500); };
+$('wifi').onclick = async () => { await call('/wifi'); tick(); };
+$('get').onsubmit = async e => { e.preventDefault(); const r = await call('/get', $('url').value.trim()); if (r.ok) { $('url').value = ''; tick(); } else $('dl').textContent = await r.text(); };
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>

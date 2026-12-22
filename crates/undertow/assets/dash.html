@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Undertow, live</title>
+<style>
+:root {
+  color-scheme: dark; --ground: #1a0f1f; --panel: #22152a; --ink: #ffffff; --soft: #d9cfe4;
+  --rose: #ff8fa3; --dusk: #8f7aa8; --retx: #c99a7e; --line: rgba(143, 122, 168, 0.28);
+  font-family: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; } html, body { height: 100%; margin: 0; background: var(--ground); color: var(--ink); }
+body { font-size: 16px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 20px 16px 40px; }
+@media (min-width: 720px) { .wrap { padding: 28px 24px 48px; } }
+.top { margin-bottom: 18px; }
+.brand { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0 0 12px; font-size: 15px; color: var(--dusk); }
+.brand strong { color: var(--ink); font-weight: 600; }
+.status { display: inline-flex; align-items: center; gap: 8px; }
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.status.live { color: var(--soft); } .status.mock { color: var(--ink); }
+h1 { font-weight: 300; font-size: clamp(32px, 4.6vw, 52px); line-height: 1.05; margin: 0 0 12px; letter-spacing: -0.01em; text-wrap: balance; overflow-wrap: anywhere; }
+.sub { margin: 0 0 6px; color: var(--soft); max-width: 72ch; min-height: 1.45em; }
+.linkline { margin: 0; color: var(--dusk); font-size: 15px; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 14px 0 0; padding: 0; font-size: 14px; color: var(--dusk); }
+.legend li { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; } .sw-src { background: var(--soft); } .sw-rep { background: var(--rose); } .sw-retx { background: var(--retx); }
+.lanes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 1000px) { .lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.lane { container: lane / inline-size; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.lane-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
+.lane h2 { margin: 0; font-size: 18px; font-weight: 500; }
+.lane-key { margin: 0; font-size: 28px; font-weight: 300; line-height: 1.05; }
+.lane-key small { font-size: 14px; color: var(--dusk); margin-left: 8px; }
+.lane-fountain .lane-key span, .lane-fountain dd { color: var(--rose); }
+.flight { height: clamp(150px, 26vh, 240px); margin: 12px 0 8px; }
+.stream { height: 56px; } .spark { height: 52px; margin-top: 12px; }
+.flight canvas, .stream canvas, .spark canvas { display: block; width: 100%; height: 100%; }
+.stream-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 30px; font-size: 14px; color: var(--dusk); }
+.badge { visibility: hidden; padding: 2px 10px; border-radius: 999px; background: var(--ink); color: var(--ground); font-size: 14px; } .badge.on { visibility: visible; }
+.meter { margin-top: 10px; }
+.meter-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 15px; color: var(--soft); }
+.meter-top span:first-child { color: var(--dusk); }
+.bar { height: 8px; margin-top: 6px; border-radius: 4px; background: rgba(143, 122, 168, 0.22); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--dusk); } .lane-fountain .bar i { background: var(--rose); }
+.figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; margin: 14px 0 0; }
+@container lane (min-width: 640px) { .figs { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.figs dt { font-size: 13px; color: var(--dusk); } .figs dd { margin: 0; font-size: 18px; }
+.multi { margin-top: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.multi[hidden] { display: none; }
+.multi-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+.multi h2 { margin: 0; font-size: 18px; font-weight: 500; }
+.multi p { margin: 4px 0 0; font-size: 14px; color: var(--dusk); }
+.routes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 14px 0; }
+.route { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) 7.5em; align-items: center; gap: 12px; font-size: 15px; }
+.route .bar { margin: 0; height: 14px; border-radius: 7px; }
+.route .bar i { background: var(--rose); border-radius: 7px; transition: width .4s; }
+.route.down .bar i { background: var(--dusk); }
+.route.down span:first-child { text-decoration: line-through; color: var(--dusk); }
+.route span:last-child { text-align: end; color: var(--soft); }
+.race { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px 24px; }
+.race .bar i { background: var(--dusk); } .race .both .bar i { background: var(--rose); }
+@media (prefers-reduced-motion: reduce) { .route .bar i { transition: none; } }
+.controls { margin-top: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.controls h2 { margin: 0; font-size: 18px; font-weight: 500; }
+.controls p { margin: 4px 0 0; font-size: 14px; color: var(--dusk); }
+.sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 4px 24px; margin: 12px 0; }
+.ctl label { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; color: var(--soft); } .ctl output { color: var(--ink); }
+input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 0; background: transparent; font-size: 16px; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: rgba(143, 122, 168, 0.4); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border: 0; border-radius: 50%; background: var(--ink); }
+input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(143, 122, 168, 0.4); }
+input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--ink); }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; } .buttons + .buttons { margin-top: 12px; }
+button { font: inherit; font-size: 16px; min-height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid rgba(143, 122, 168, 0.6); background: transparent; color: var(--ink); cursor: pointer; }
+button:hover { background: rgba(143, 122, 168, 0.16); }
+button.primary { background: var(--ink); border-color: var(--ink); color: var(--ground); } button.primary:hover { background: var(--soft); }
+button:focus-visible, input[type=range]:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 12px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <p class="brand"><strong>Undertow</strong><span class="status" id="status">Connecting to Undertow</span></p>
+    <h1 id="headline">Measuring both lanes on the same link</h1>
+    <p class="sub" id="headline-sub"></p>
+    <p class="linkline" id="linkline"></p>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="sw sw-src"></span>Source packet</li>
+      <li><span class="sw sw-rep"></span>Coded repair</li>
+      <li><span class="sw sw-retx"></span>Resent copy</li>
+      <li><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="#d9cfe4" stroke-width="2"/></svg>Lost on the way</li>
+      <li><svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#8f7aa8"/><circle cx="16" cy="6" r="5" fill="none" stroke="#d9cfe4"/></svg>Stream: dot is the frame on screen, ring the newest sent</li>
+      <li>Flights shown in slow motion</li>
+    </ul>
+  </header>
+
+  <section class="lanes" aria-label="Both lanes">
+    <article class="lane lane-normal" id="lane-normal" aria-labelledby="normal-label">
+      <div class="lane-head">
+        <h2 id="normal-label">Normal: resend the lost one</h2>
+        <p class="lane-key"><span id="normal-key">–</span><small id="normal-keycap">download</small></p>
+      </div>
+      <div class="flight"><canvas id="normal-flight" role="img" aria-label="Packets flying from sender to receiver in the normal lane"></canvas></div>
+      <div class="stream-head"><span>Live stream, 60 fps</span><span id="normal-stalls"></span><span class="badge" id="normal-badge">stalled</span></div>
+      <div class="stream"><canvas id="normal-stream" role="img" aria-label="Stream position in the normal lane"></canvas></div>
+      <div class="meter"><div class="meter-top"><span>Gap at the receiver</span><span id="normal-need">–</span></div><div class="bar"><i id="normal-need-bar"></i></div></div>
+      <div class="meter"><div class="meter-top"><span>Download</span><span id="normal-bulk">–</span></div><div class="bar"><i id="normal-bulk-bar"></i></div></div>
+      <div class="spark"><canvas id="normal-spark" role="img" aria-label="Download speed over the last 60 seconds in the normal lane"></canvas></div>
+      <dl class="figs">
+        <div><dt>Delay p50</dt><dd id="normal-p50">–</dd></div><div><dt>Delay p99</dt><dd id="normal-p99">–</dd></div><div><dt title="Stream frames later than the 150 ms deadline">Late frames</dt><dd id="normal-miss">–</dd></div>
+        <div><dt>Overhead</dt><dd id="normal-over">–</dd></div><div><dt>Sending</dt><dd id="normal-rate">–</dd></div><div><dt>Round trip</dt><dd id="normal-rtt">–</dd></div>
+      </dl>
+    </article>
+
+    <article class="lane lane-fountain" id="lane-fountain" aria-labelledby="fountain-label">
+      <div class="lane-head">
+        <h2 id="fountain-label">Fountain: any K of N</h2>
+        <p class="lane-key"><span id="fountain-key">–</span><small id="fountain-keycap">download</small></p>
+      </div>
+      <div class="flight"><canvas id="fountain-flight" role="img" aria-label="Packets flying from sender to receiver in the fountain lane"></canvas></div>
+      <div class="stream-head"><span>Live stream, 60 fps</span><span id="fountain-stalls"></span><span class="badge" id="fountain-badge">stalled</span></div>
+      <div class="stream"><canvas id="fountain-stream" role="img" aria-label="Stream position in the fountain lane"></canvas></div>
+      <div class="meter"><div class="meter-top"><span>Gap at the receiver</span><span id="fountain-need">–</span></div><div class="bar"><i id="fountain-need-bar"></i></div></div>
+      <div class="meter"><div class="meter-top"><span>Download</span><span id="fountain-bulk">–</span></div><div class="bar"><i id="fountain-bulk-bar"></i></div></div>
+      <div class="spark"><canvas id="fountain-spark" role="img" aria-label="Download speed over the last 60 seconds in the fountain lane"></canvas></div>
+      <dl class="figs">
+        <div><dt>Delay p50</dt><dd id="fountain-p50">–</dd></div><div><dt>Delay p99</dt><dd id="fountain-p99">–</dd></div><div><dt title="Stream frames later than the 150 ms deadline">Late frames</dt><dd id="fountain-miss">–</dd></div>
+        <div><dt>Overhead</dt><dd id="fountain-over">–</dd></div><div><dt>Sending</dt><dd id="fountain-rate">–</dd></div><div><dt>Round trip</dt><dd id="fountain-rtt">–</dd></div>
+      </dl>
+    </article>
+  </section>
+
+  <section class="multi" id="multi" hidden aria-labelledby="multi-title">
+    <div class="multi-head">
+      <div>
+        <h2 id="multi-title">Two routes at once</h2>
+        <p>One coded download spread over a Wi-Fi route (20 Mbit/s, 3% loss) and a phone route (10 Mbit/s, 1% loss), racing the same download over Wi-Fi alone. Fixed settings, separate from the sliders.</p>
+      </div>
+      <button type="button" class="primary" id="unplug">Unplug Wi-Fi</button>
+    </div>
+    <div class="routes" id="routes"></div>
+    <div class="race">
+      <div class="meter both"><div class="meter-top"><span>Both routes</span><span id="mp-both">–</span></div><div class="bar"><i id="mp-both-bar"></i></div></div>
+      <div class="meter"><div class="meter-top"><span>Wi-Fi only</span><span id="mp-one">–</span></div><div class="bar"><i id="mp-one-bar"></i></div></div>
+    </div>
+  </section>
+
+  <section class="controls" aria-labelledby="controls-title">
+    <h2 id="controls-title">Link settings</h2>
+    <p>Both lanes always share these settings and the same random seed.</p>
+    <div class="sliders">
+      <div class="ctl"><label for="loss">Loss <output id="loss-val" for="loss">3%</output></label><input type="range" id="loss" min="0" max="30" step="0.5" value="3"></div>
+      <div class="ctl"><label for="burst">Burst length <output id="burst-val" for="burst">2 packets</output></label><input type="range" id="burst" min="1" max="10" step="1" value="2"></div>
+      <div class="ctl"><label for="delay">Delay <output id="delay-val" for="delay">25 ms</output></label><input type="range" id="delay" min="0" max="200" step="1" value="25"></div>
+      <div class="ctl"><label for="jitter">Jitter <output id="jitter-val" for="jitter">3 ms</output></label><input type="range" id="jitter" min="0" max="50" step="1" value="3"></div>
+      <div class="ctl"><label for="rate">Rate <output id="rate-val" for="rate">20 Mbit/s</output></label><input type="range" id="rate" min="1" max="100" step="1" value="20"></div>
+    </div>
+    <div class="buttons" role="group" aria-label="Presets">
+      <button type="button" id="preset-clean">Clean</button>
+      <button type="button" id="preset-far">Far room</button>
+      <button type="button" id="preset-cafe">Busy cafe</button>
+      <button type="button" id="preset-kitchen">Microwave kitchen</button>
+    </div>
+    <div class="buttons" role="group" aria-label="Actions">
+      <button type="button" class="primary" id="microwave">Microwave</button>
+      <button type="button" id="restart">Restart</button>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+{
+// ---------- pure model: begin (no DOM access; unit-tested headlessly in Node) ----------
+const LANE_IDS = ['normal', 'fountain'];
+const NAMES = { normal: 'Normal', fountain: 'Fountain' };
+const DEFAULT_LABELS = { normal: 'Normal: resend the lost one', fountain: 'Fountain: any K of N' };
+const DEFAULT_LINK = { loss: 3, burst: 2, delay_ms: 25, jitter_ms: 3, rate_mbit: 20 };
+const DASH = '–';
+const HOLD_S = 4;
+
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const num = (v, d = null) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const r1 = v => (v === null ? null : Math.round(v * 10) / 10);
+const r4 = v => Math.round(v * 1e4) / 1e4;
+const n1 = v => String(Math.round(v * 10) / 10);
+const short = v => (Math.abs(v) < 10 ? v.toFixed(1) : String(Math.round(v)));
+const fmtMs = v => (v === null ? DASH : `${short(v)} ms`);
+const fmtPct = v => (v === null ? DASH : `${short(v)}%`);
+const fmtMbit = v => (v === null ? DASH : `${short(v)} Mbit/s`);
+const fmtSecs = v => (v === null ? DASH : `${v < 100 ? v.toFixed(1) : Math.round(v)} s`);
+const fmtRatio = r => (r >= 10 ? `${Math.floor(r)}x` : `${(Math.floor(r * 10) / 10).toFixed(1)}x`);
+function fmtBytes(v) {
+  if (v === null) return DASH;
+  for (const [d, u] of [[1e9, 'GB'], [1e6, 'MB'], [1e3, 'kB']]) {
+    if (v >= d) { const x = v / d; return `${x >= 100 ? Math.round(x) : Math.round(x * 10) / 10} ${u}`; }
+  }
+  return `${Math.round(v)} B`;
+}
+
+/** Turn one untrusted lane object into a lane with every field a finite number or null. */
+function normLane(raw, id) {
+  const r = isObj(raw) ? raw : {};
+  const s = isObj(r.stream) ? r.stream : {};
+  const b = isObj(r.bulk) ? r.bulk : {};
+  const ev = [];
+  for (const e of Array.isArray(r.ev) ? r.ev.slice(-200) : []) {
+    const tx = isObj(e) ? num(e.tx) : null;
+    if (tx === null) continue;
+    const rx = num(e.rx);
+    ev.push({ k: e.k === 'r' || e.k === 't' ? e.k : 's', tx, rx: rx === null ? null : Math.max(rx, tx) });
+  }
+  return {
+    id, present: isObj(raw),
+    label: typeof r.label === 'string' && r.label ? r.label.slice(0, 80) : DEFAULT_LABELS[id],
+    frame: num(s.frame), sent: num(s.sent), p50: num(s.p50_ms), p99: num(s.p99_ms),
+    stalls: num(s.stalls), miss: num(s.miss_pct), since: num(s.since_ms),
+    bytes: num(b.bytes), total: num(b.total), mbit: num(b.mbit), done: b.done === true,
+    secs: num(b.secs), runs: num(b.runs),
+    rate: num(r.rate_mbit), rtt: num(r.rtt_ms), overhead: num(r.overhead_pct), loss: num(r.loss_pct),
+    have: num(r.have), need: num(r.need),
+    spark: (Array.isArray(r.spark) ? r.spark.slice(-60) : []).map(v => Math.max(0, num(v, 0))),
+    ev,
+  };
+}
+
+/** Normalise one event; returns null if it is not an object. Lanes are found by id, else by index. */
+function normEvent(raw) {
+  if (!isObj(raw)) return null;
+  const l = isObj(raw.link) ? raw.link : {};
+  const link = { loss: num(l.loss), burst: num(l.burst), delay_ms: num(l.delay_ms),
+    jitter_ms: num(l.jitter_ms), rate_mbit: num(l.rate_mbit), outage: l.outage === true };
+  const list = Array.isArray(raw.lanes) ? raw.lanes : [];
+  const lanes = {};
+  LANE_IDS.forEach((id, i) => {
+    const byId = list.find(x => isObj(x) && x.id === id);
+    const byIdx = isObj(list[i]) && !LANE_IDS.includes(list[i].id) ? list[i] : null;
+    lanes[id] = normLane(byId || byIdx, id);
+  });
+  return { t: num(raw.t), link, lanes };
+}
+
+function linkSummary(link) {
+  const parts = [];
+  if (link.loss !== null) parts.push(`${n1(link.loss)}% loss${link.burst !== null && link.burst > 1 ? ` in bursts of ${n1(link.burst)}` : ''}`);
+  if (link.delay_ms !== null) parts.push(`${n1(link.delay_ms)} ms delay`);
+  if (link.jitter_ms !== null) parts.push(`${n1(link.jitter_ms)} ms jitter`);
+  if (link.rate_mbit !== null) parts.push(`${n1(link.rate_mbit)} Mbit/s`);
+  const base = parts.length ? `Same link for both lanes: ${parts.join(', ')}.` : 'Same link for both lanes.';
+  return link.outage ? `${base} Microwave burst in progress.` : base;
+}
+
+function needText(L) {
+  if (L.need === null) return DASH;
+  if (L.need <= 0) return 'Nothing missing';
+  if (L.id === 'fountain') return `${Math.round(L.have ?? 0)} of ${Math.round(L.need)} equations`;
+  return `${Math.round(L.need)} packet${Math.round(L.need) === 1 ? '' : 's'} missing`;
+}
+const needFrac = L => (L.need === null ? 0 : L.need <= 0 ? 1 : clamp((L.have ?? 0) / L.need, 0, 1));
+
+function bulkText(L) {
+  if (L.bytes === null && L.total === null) return DASH;
+  const runs = L.runs === null ? '' : ` · ${L.runs} run${L.runs === 1 ? '' : 's'} done`;
+  if (L.done) return `Finished ${fmtBytes(L.total)} in ${fmtSecs(L.secs)}${runs}`;
+  return `${fmtBytes(L.bytes)} of ${fmtBytes(L.total)} · ${fmtMbit(L.mbit)} · ${fmtSecs(L.secs)}${runs}`;
+}
+
+/** Headline memory: stall baselines, last completed race, and the finding currently shown. */
+const newMemo = () => ({ sig: null, fromStart: true, lastBulk: null, stallBase: { normal: 0, fountain: 0 }, shown: null });
+
+function updateMemo(ev, memo) {
+  const k = ev.link;
+  const sig = [k.loss, k.burst, k.delay_ms, k.jitter_ms, k.rate_mbit].join('|');
+  const n = ev.lanes.normal, f = ev.lanes.fountain;
+  if (memo.sig === null) memo.sig = sig;
+  else if (memo.sig !== sig) {
+    Object.assign(memo, { sig, fromStart: false, lastBulk: null, shown: null,
+      stallBase: { normal: n.stalls ?? 0, fountain: f.stalls ?? 0 } });
+  }
+  for (const L of [n, f]) if (L.stalls !== null && L.stalls < memo.stallBase[L.id]) memo.stallBase[L.id] = L.stalls;
+  if (n.done && f.done && n.secs > 0 && f.secs > 0) memo.lastBulk = { n: n.secs, f: f.secs };
+}
+
+/** Every comparison the data supports right now, each with an honest ratio (>= 1) and weight. */
+function findingCandidates(ev, memo) {
+  const n = ev.lanes.normal, f = ev.lanes.fountain, out = [];
+  const size = fmtBytes(f.total ?? n.total ?? null).replace(DASH, 'the file');
+  const lb = memo.lastBulk;
+  if (lb) {
+    const w = lb.f <= lb.n ? 'fountain' : 'normal';
+    out.push({ key: 'bulk-done', weight: 1.3, ratio: Math.max(lb.n, lb.f) / Math.max(0.001, Math.min(lb.n, lb.f)),
+      text: r => `${NAMES[w]} finished ${size} ${fmtRatio(r)} sooner`, equal: `Both finished ${size} in about the same time`,
+      sub: `Same ${size} download: ${fmtSecs(lb.f)} with fountain, ${fmtSecs(lb.n)} resending lost packets.` });
+  }
+  if (n.done !== f.done && n.secs !== null && f.secs !== null) {
+    const d = f.done ? f : n, o = f.done ? n : f;
+    const pct = o.bytes !== null && o.total ? `at ${Math.floor((100 * o.bytes) / o.total)}%` : 'still going';
+    out.push({ key: 'bulk-half', weight: 1.1, ratio: o.secs / Math.max(0.001, d.secs),
+      text: () => `${NAMES[d.id]} finished ${size} while ${NAMES[o.id].toLowerCase()} is ${pct}`,
+      sub: `${NAMES[d.id]} took ${fmtSecs(d.secs)}; ${NAMES[o.id].toLowerCase()} has run ${fmtSecs(o.secs)} so far.` });
+  }
+  if (!n.done && !f.done && n.bytes > 0 && f.bytes > 0 && Math.min(n.secs ?? 0, f.secs ?? 0) >= 3) {
+    const w = f.bytes >= n.bytes ? f : n;
+    out.push({ key: 'bulk-live', weight: 0.9, ratio: Math.max(n.bytes, f.bytes) / Math.min(n.bytes, f.bytes),
+      text: r => `${NAMES[w.id]} is ${fmtRatio(r)} further into ${size}`,
+      sub: `${fmtBytes(f.bytes)} with fountain vs ${fmtBytes(n.bytes)} resending, ${fmtSecs(Math.min(n.secs, f.secs))} in.` });
+  }
+  if (n.stalls !== null && f.stalls !== null) {
+    const ns = Math.max(0, n.stalls - memo.stallBase.normal), fs = Math.max(0, f.stalls - memo.stallBase.fountain);
+    if (Math.abs(ns - fs) >= 3) {
+      const [w, ws, ls] = fs < ns ? ['fountain', fs, ns] : ['normal', ns, fs];
+      out.push({ key: 'stalls', weight: 1, ratio: (ls + 1) / (ws + 1),
+        text: () => `${NAMES[w]} stream: ${ws} stall${ws === 1 ? '' : 's'} vs ${ls}`,
+        sub: `Freezes over 100 ms in the 60 fps stream since ${memo.fromStart ? 'it started' : 'the link settings changed'}.` });
+    }
+  }
+  if (n.p99 > 0 && f.p99 > 0 && Math.max(n.p99, f.p99) >= 30) {
+    const [w, wv, lv] = f.p99 <= n.p99 ? ['fountain', f.p99, n.p99] : ['normal', n.p99, f.p99];
+    out.push({ key: 'p99', weight: 0.8, ratio: lv / wv,
+      text: () => `${NAMES[w]} stream p99: ${fmtMs(wv)} vs ${fmtMs(lv)}`,
+      sub: 'Slowest 1% of stream frames over the last 2 seconds, sender to screen.' });
+  }
+  return out;
+}
+
+/** Pick the most telling finding, holding the shown one for a few seconds to avoid flicker. */
+function chooseFinding(ev, memo) {
+  const n = ev.lanes.normal, f = ev.lanes.fountain, t = ev.t ?? 0;
+  const cands = findingCandidates(ev, memo);
+  const clean = (ev.link.loss ?? 0) <= 0 && !ev.link.outage;
+  const thr = clean ? 1.35 : 1.2;
+  const valid = cands.filter(c => c.ratio >= thr);
+  let pick = null;
+  if (memo.shown && t >= memo.shown.at && t - memo.shown.at < HOLD_S) pick = valid.find(c => c.key === memo.shown.key) || null;
+  if (!pick) {
+    pick = valid.reduce((b, c) => (!b || c.ratio * c.weight > b.ratio * b.weight ? c : b), null);
+    if (pick && (!memo.shown || memo.shown.key !== pick.key)) memo.shown = { key: pick.key, at: t };
+  }
+  if (pick) return { key: pick.key, text: pick.text(pick.ratio), sub: pick.sub };
+  memo.shown = null;
+  const done = cands.find(c => c.key === 'bulk-done');
+  if (done) return { key: 'equal', text: done.equal, sub: done.sub };
+  const warm = Math.max(n.secs ?? 0, f.secs ?? 0) >= 2 || Math.max(n.frame ?? 0, f.frame ?? 0) >= 120;
+  if (!warm) return { key: 'wait', text: 'Measuring both lanes on the same link', sub: '' };
+  return { key: 'equal', text: 'About equal right now',
+    sub: clean ? 'No loss on this link, so there is nothing to recover: both lanes move alike.' : 'Neither lane is clearly ahead at these settings yet.' };
+}
+
+// Mock generator: a small model in the same schema (ARQ stalls on loss, fountain repairs ahead).
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let z = s;
+    z = Math.imul(z ^ (z >>> 15), z | 1);
+    z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+    return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/** Gilbert two-state loss (stationary loss = p, mean burst = burst), plus microwave outage loss. */
+function makeLoss(rng) {
+  let bad = false;
+  return env => {
+    let lost = false;
+    if (env.p <= 0) bad = false;
+    else if (env.burst <= 1) lost = rng() < env.p;
+    else {
+      const p = Math.min(env.p, 0.9);
+      bad = bad ? rng() >= 1 / env.burst : rng() < Math.min(1, p / (env.burst * (1 - p)));
+      lost = bad;
+    }
+    return lost || (env.outage && rng() < 0.3);
+  };
+}
+const bern = (L, env) => L.rng() < env.p || (env.outage && L.rng() < 0.3);
+
+function mockLane(id, seed, t0) {
+  return { id, t0, rng: makeRng(seed), lossS: makeLoss(makeRng(seed + 1)), lossB: makeLoss(makeRng(seed + 2)),
+    next: 0, queue: [], prefix: t0, frame: -1, lastDel: t0, lats: [], stalls: 0, delivered: 0, misses: 0,
+    total: 20e6, bytes: 0, secs: 0, done: false, runs: 0, gp: 0, over: 0, sendBps: 0, penalty: -1,
+    hist: [], spark: [], secBytes: 0, secMark: Math.floor(t0), carry: 0, lossEw: -1, overEw: 0, lostAt: [], need: 0, have: 0 };
+}
+
+function mockStream(L, t, env) {
+  while (L.t0 + L.next / 60 <= t) {
+    const k = L.next++, created = L.t0 + k / 60, owd = env.owd + L.rng() * env.jit;
+    let at = created + owd;
+    if (L.lossS(env)) {
+      if (L.id === 'normal') { // resent once three later packets are acknowledged; again per lost copy
+        let send = created + 3 / 60 + env.rtt;
+        for (let i = 0; i < 8 && bern(L, env); i++) send += env.rtt + 0.02;
+        at = send + owd;
+      } else { // the next packet reveals the gap, repairs follow; often a proactive repair is already near
+        const reactive = created + 1 / 60 + env.rtt + owd;
+        const proactive = L.rng() < 0.5 ? created + owd + (1 + Math.floor(L.rng() * 8)) / 60 : Infinity;
+        at = Math.min(reactive, proactive) + (bern(L, env) && bern(L, env) ? env.rtt : 0);
+      }
+    }
+    L.prefix = Math.max(L.prefix, at);
+    L.queue.push({ k, created, at: L.prefix });
+  }
+  while (L.queue.length && L.queue[0].at <= t) {
+    const m = L.queue.shift();
+    if (L.frame >= 0 && m.at - L.lastDel > 0.1) L.stalls++;
+    L.lastDel = m.at; L.frame = m.k; L.delivered++;
+    const lat = (m.at - m.created) * 1000;
+    if (lat > 150) L.misses++;
+    L.lats.push([m.at, lat]);
+  }
+  while (L.lats.length && L.lats[0][0] < t - 2) L.lats.shift();
+}
+
+function mockBulk(L, t, dt, env) {
+  if (L.done) { L.gp = 0; L.sendBps = 0; return; }
+  const C = env.rate * 1e6, p = env.pEff, rtt = env.rtt + 0.01;
+  let target;
+  if (L.id === 'fountain') { // paces near the link rate; loss costs only the lost share plus a margin
+    const margin = p > 0 ? 2 * Math.sqrt((p * (1 - p)) / 400) + 0.02 * Math.max(0, env.burst - 1) : 0;
+    L.over = p > 0 ? Math.min(0.4, p + margin) : 0;
+    target = Math.min(C, 2e6 * Math.pow(2, L.secs / rtt)) * Math.max(0.05, 1 - p - margin) * 0.97;
+  } else { // Reno-like: rate ~ MSS/RTT * 1.22/sqrt(loss events)
+    const pe = Math.max(p / Math.max(1, env.burst * 0.7), 1e-9);
+    const mathis = ((1200 * 8) / rtt) * (1.22 / Math.sqrt(pe));
+    const ramp = ((10 * 1200 * 8) / rtt) * Math.pow(2, L.secs / rtt);
+    L.over = p * 1.05;
+    target = Math.min(0.9 * C, mathis, ramp) * (1 - p) * (t < L.penalty ? 0.1 : 1);
+  }
+  L.gp += (target * (0.9 + 0.2 * L.rng()) - L.gp) * 0.25;
+  L.sendBps = Math.min(C, (L.gp * (1 + L.over)) / Math.max(0.1, 1 - p));
+  const add = Math.min(L.total - L.bytes, (L.gp / 8) * dt);
+  L.bytes += add; L.secBytes += add; L.secs += dt;
+  if (L.bytes >= L.total) { L.done = true; L.runs++; }
+}
+
+function mockMeters(L, t) {
+  if (Math.floor(t) > L.secMark) {
+    L.secMark = Math.floor(t);
+    L.spark.push(r1((L.secBytes * 8) / 1e6));
+    L.secBytes = 0;
+    if (L.spark.length > 60) L.spark.shift();
+  }
+  L.hist.push([t, L.bytes]);
+  while (L.hist.length > 1 && L.hist[0][0] < t - 1) L.hist.shift();
+}
+
+function mockPackets(L, t, dt, env) {
+  const ev = [];
+  L.carry += (L.sendBps / 8 / 1224) * dt;
+  const real = Math.floor(L.carry);
+  L.carry -= real;
+  const n = Math.min(40, real), weight = n > 0 ? real / n : 1;
+  for (let i = 0; i < n; i++) {
+    const tx = t - dt + ((i + L.rng()) * dt) / n;
+    const k = L.rng() < L.over / (1 + L.over) ? (L.id === 'fountain' ? 'r' : 't') : 's';
+    const lost = L.lossB(env);
+    const q = L.id === 'normal' ? 0.004 + 0.012 * L.rng() : 0.001 + 0.003 * L.rng();
+    ev.push({ k, tx: r4(tx), rx: lost ? null : r4(tx + env.owd + L.rng() * env.jit + q) });
+    L.lossEw = L.lossEw < 0 ? env.p : L.lossEw + ((lost ? 1 : 0) - L.lossEw) * 0.01;
+    L.overEw += ((k === 's' ? 0 : 1) - L.overEw) * 0.01;
+    if (lost) L.lostAt.push([t, weight]);
+  }
+  const win = L.id === 'fountain' ? env.rtt + 0.02 : env.rtt + 0.05 + env.owd;
+  while (L.lostAt.length && L.lostAt[0][0] < t - win) L.lostAt.shift();
+  L.need = L.done ? 0 : Math.round(L.lostAt.reduce((a, x) => a + x[1], 0));
+  L.have = L.id === 'fountain' && L.need > 0 ? Math.floor(L.need * (0.3 + 0.5 * L.rng())) : 0;
+  return ev;
+}
+
+function mockReport(L, t, env, ev) {
+  const lats = L.lats.map(x => x[1]).sort((a, b) => a - b);
+  const q = f => (lats.length ? lats[Math.min(lats.length - 1, Math.floor(f * lats.length))] : null);
+  const h0 = L.hist[0];
+  const mbit = h0 && t > h0[0] ? ((L.bytes - h0[1]) * 8) / 1e6 / (t - h0[0]) : 0;
+  return {
+    id: L.id, label: DEFAULT_LABELS[L.id],
+    stream: { frame: L.frame < 0 ? null : L.frame, sent: L.next > 0 ? L.next - 1 : null, p50_ms: r1(q(0.5)), p99_ms: r1(q(0.99)),
+      stalls: L.stalls, miss_pct: r1(L.delivered ? (100 * L.misses) / L.delivered : 0), since_ms: r1((t - L.lastDel) * 1000) },
+    bulk: { bytes: Math.round(L.bytes), total: L.total, mbit: r1(mbit), done: L.done, secs: r1(L.secs), runs: L.runs },
+    rate_mbit: r1(L.sendBps / 1e6), rtt_ms: r1((env.rtt + (L.id === 'normal' ? 0.01 : 0.003)) * 1000),
+    overhead_pct: r1((L.overEw / Math.max(0.01, 1 - L.overEw)) * 100), loss_pct: r1((L.lossEw < 0 ? env.p : L.lossEw) * 100),
+    have: L.have, need: L.need, spark: L.spark.slice(-60), ev,
+  };
+}
+
+/** Mock server: step(dt) returns one event in the dashboard schema; control(obj) mirrors POST /control. */
+function createMock(seed = 7) {
+  const link = { ...DEFAULT_LINK };
+  let tick = 0, t = 0, outageUntil = -1, bothDoneAt = null, lanes = null;
+  const reset = () => { lanes = { normal: mockLane('normal', seed, t), fountain: mockLane('fountain', seed, t) }; bothDoneAt = null; };
+  const restartBulk = () => {
+    for (const L of Object.values(lanes)) Object.assign(L, { bytes: 0, secs: 0, done: false, gp: 0, hist: [], carry: 0, lostAt: [] });
+    bothDoneAt = null;
+  };
+  reset();
+  function control(msg) {
+    if (!isObj(msg)) return;
+    const rtt = (2 * link.delay_ms) / 1000;
+    if (msg.action === 'microwave') { outageUntil = t + 0.3; for (const L of Object.values(lanes)) L.penalty = t + 0.6 + 2 * rtt; }
+    if (msg.action === 'restart') reset();
+    for (const [k, lo, hi] of [['loss', 0, 100], ['burst', 1, 100], ['delay_ms', 0, 1e4], ['jitter_ms', 0, 1e4], ['rate_mbit', 0.1, 1e4]]) {
+      const v = num(msg[k]);
+      if (v !== null) link[k] = clamp(v, lo, hi);
+    }
+  }
+  function step(dt = 0.05) {
+    tick++;
+    t = Math.round(tick * dt * 1000) / 1000;
+    const outage = t < outageUntil, p = link.loss / 100;
+    const env = { p, burst: link.burst, outage, pEff: outage ? 1 - (1 - p) * 0.7 : p, owd: link.delay_ms / 1000,
+      jit: link.jitter_ms / 1000, rtt: (2 * link.delay_ms + link.jitter_ms / 2) / 1000 + 0.002, rate: link.rate_mbit };
+    const out = LANE_IDS.map(id => {
+      const L = lanes[id];
+      mockStream(L, t, env);
+      mockBulk(L, t, dt, env);
+      mockMeters(L, t);
+      return mockReport(L, t, env, mockPackets(L, t, dt, env));
+    });
+    if (lanes.normal.done && lanes.fountain.done) {
+      if (bothDoneAt === null) bothDoneAt = t;
+      else if (t - bothDoneAt >= 3) restartBulk();
+    }
+    return { t, link: { ...link, outage }, lanes: out };
+  }
+  return { step, control };
+}
+// ---------- pure model: end ----------
+
+const COLORS = { soft: '#d9cfe4', rose: '#ff8fa3', dusk: '#8f7aa8', retx: '#c99a7e', ink: '#ffffff',
+  grid: 'rgba(143,122,168,0.28)', faint: 'rgba(143,122,168,0.12)' };
+const KIND_COLOR = { s: COLORS.soft, r: COLORS.rose, t: COLORS.retx };
+const LANE_COLOR = { normal: COLORS.dusk, fountain: COLORS.rose };
+const FONT = '13px "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif';
+const RENDER_DELAY = 0.1, FLY_BASE = 0.3, FLY_SCALE = 2.5, LAP = 300, TAU = Math.PI * 2;
+const SLIDERS = [
+  { id: 'loss', key: 'loss', fmt: v => `${n1(v)}%` },
+  { id: 'burst', key: 'burst', fmt: v => (v <= 1 ? 'off (1)' : `${n1(v)} packets`) },
+  { id: 'delay', key: 'delay_ms', fmt: v => `${n1(v)} ms` },
+  { id: 'jitter', key: 'jitter_ms', fmt: v => `${n1(v)} ms` },
+  { id: 'rate', key: 'rate_mbit', fmt: v => `${n1(v)} Mbit/s` },
+];
+const PRESETS = {
+  'preset-clean': { loss: 0, burst: 1, delay_ms: 10, jitter_ms: 0 },
+  'preset-far': { loss: 3, burst: 2, delay_ms: 15, jitter_ms: 0 },
+  'preset-cafe': { loss: 6, burst: 4, delay_ms: 40, jitter_ms: 15 },
+  'preset-kitchen': { loss: 10, burst: 8, delay_ms: 20, jitter_ms: 0 },
+};
+
+const $ = id => document.getElementById(id);
+const setText = (el, s) => { if (el && el.textContent !== s) el.textContent = s; };
+const nowS = () => performance.now() / 1000;
+const motionMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+let reduced = !!(motionMq && motionMq.matches);
+
+function makeCanvas(id) {
+  const c = $(id);
+  return { c, ctx: c && c.getContext ? c.getContext('2d') : null, w: 0, h: 0, dpr: 0, dirty: true };
+}
+/** Match the backing store to CSS size times devicePixelRatio for crisp lines. */
+function fitCanvas(cv) {
+  if (!cv.ctx) return;
+  const dpr = window.devicePixelRatio || 1, w = cv.c.clientWidth, h = cv.c.clientHeight;
+  if (w === cv.w && h === cv.h && dpr === cv.dpr) return;
+  Object.assign(cv, { w, h, dpr, dirty: true });
+  cv.c.width = Math.max(1, Math.round(w * dpr));
+  cv.c.height = Math.max(1, Math.round(h * dpr));
+  cv.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function makeLane(id) {
+  const g = s => $(`${id}-${s}`);
+  return { id, data: null, pk: new Map(), recent: [], frames: [], sents: [], row: 0, owd: null, dirty: true,
+    flight: makeCanvas(`${id}-flight`), stream: makeCanvas(`${id}-stream`), spark: makeCanvas(`${id}-spark`),
+    el: { label: g('label'), key: g('key'), keycap: g('keycap'), badge: g('badge'), stalls: g('stalls'), need: g('need'), needBar: g('need-bar'),
+      bulk: g('bulk'), bulkBar: g('bulk-bar'), p50: g('p50'), p99: g('p99'), miss: g('miss'), over: g('over'), rate: g('rate'), rtt: g('rtt') } };
+}
+const lanes = { normal: makeLane('normal'), fountain: makeLane('fountain') };
+const canvases = LANE_IDS.flatMap(id => [lanes[id].flight, lanes[id].stream, lanes[id].spark]);
+const clock = { off: null, lastT: null };
+let memo = newMemo(), sparkMax = 1, headAt = -1, headKey = '', drawFailed = false;
+
+/** Server clock estimate: leans towards the earliest-arriving samples so playback rarely runs dry. */
+function clockFeed(t) {
+  const off = t - nowS();
+  if (clock.off === null || Math.abs(off - clock.off) > 1) clock.off = off;
+  else clock.off += (off - clock.off) * (off > clock.off ? 0.3 : 0.03);
+  clock.lastT = t;
+}
+const clockNow = () => (clock.off === null ? null : nowS() + clock.off);
+
+function resetView() {
+  for (const id of LANE_IDS) Object.assign(lanes[id], { data: null, pk: new Map(), recent: [], frames: [], sents: [], owd: null, dirty: true });
+  clock.off = null; clock.lastT = null; memo = newMemo(); headAt = -1; headKey = '';
+}
+
+function pushSample(list, t, v) {
+  const last = list[list.length - 1];
+  if (last && (v < last.v || t < last.t)) list.length = 0;
+  list.push({ t, v });
+  while (list.length > 2 && list[0].t < t - 3) list.shift();
+}
+/** Value at time T, linear between 50 ms samples; holds the last value when data stops. */
+function sampleAt(list, T) {
+  if (!list.length) return null;
+  if (T >= list[list.length - 1].t) return list[list.length - 1].v;
+  if (T <= list[0].t) return list[0].v;
+  for (let i = list.length - 2; i >= 0; i--) {
+    const a = list[i], b = list[i + 1];
+    if (T >= a.t) return a.v + ((b.v - a.v) * (T - a.t)) / Math.max(1e-6, b.t - a.t);
+  }
+  return list[0].v;
+}
+
+function ingestLane(lane, L, t, link) {
+  lane.data = L;
+  if (L.frame !== null) pushSample(lane.frames, t, L.frame);
+  if (L.sent !== null) pushSample(lane.sents, t, L.sent);
+  const fallbackOwd = link.delay_ms !== null ? link.delay_ms / 1000 : 0.03;
+  for (const e of L.ev) {
+    const key = `${e.k}|${e.tx}|${e.rx}`;
+    if (lane.pk.has(key)) continue;
+    if (e.rx !== null) lane.owd = lane.owd === null ? e.rx - e.tx : lane.owd + (e.rx - e.tx - lane.owd) * 0.1;
+    lane.row = (lane.row + 0.618034) % 1;
+    const flight = e.rx !== null ? e.rx - e.tx : lane.owd ?? fallbackOwd;
+    lane.pk.set(key, { k: e.k, start: e.tx, dur: Math.min(1.6, FLY_BASE + FLY_SCALE * flight), lost: e.rx === null,
+      y: lane.row, dropF: 0.35 + 0.3 * ((lane.row * 7.31) % 1) });
+    lane.recent.push(e);
+  }
+  if (lane.recent.length > 40) lane.recent.splice(0, lane.recent.length - 40);
+  const T = (clockNow() ?? t) - RENDER_DELAY;
+  for (const [key, p] of lane.pk) if (p.start + p.dur + 1 < T || p.start > T + 30) lane.pk.delete(key);
+  while (lane.pk.size > 900) lane.pk.delete(lane.pk.keys().next().value);
+  lane.dirty = true;
+}
+
+function setBar(el, frac) {
+  const w = `${(clamp(frac, 0, 1) * 100).toFixed(1)}%`;
+  if (el && el.style.width !== w) el.style.width = w;
+}
+
+function renderLaneText(lane, L) {
+  const e = lane.el;
+  setText(e.label, L.label);
+  const finished = L.done && L.total > 0 && L.secs > 0;
+  setText(e.key, fmtMbit(finished ? (L.total * 8) / L.secs / 1e6 : L.mbit));
+  setText(e.keycap, finished ? 'average, finished' : 'download');
+  const stalled = L.since !== null && L.since > 100;
+  if (e.badge) {
+    e.badge.classList.toggle('on', stalled);
+    if (stalled) setText(e.badge, `stalled ${Math.round(L.since)} ms`);
+  }
+  setText(e.stalls, L.stalls === null ? '' : `${L.stalls} stall${L.stalls === 1 ? '' : 's'} so far`);
+  setText(e.need, needText(L));
+  setBar(e.needBar, needFrac(L));
+  setText(e.bulk, bulkText(L));
+  setBar(e.bulkBar, L.total ? (L.bytes ?? 0) / L.total : 0);
+  setText(e.p50, fmtMs(L.p50)); setText(e.p99, fmtMs(L.p99)); setText(e.miss, fmtPct(L.miss));
+  setText(e.over, fmtPct(L.overhead)); setText(e.rate, fmtMbit(L.rate)); setText(e.rtt, fmtMs(L.rtt));
+}
+
+function renderText(ev) {
+  const f = chooseFinding(ev, memo), t = nowS(), head = $('headline'), sub = $('headline-sub');
+  const changed = head && sub && (f.text !== head.textContent || f.sub !== sub.textContent);
+  if (changed && (t - headAt > 0.5 || f.key !== headKey)) { // numbers refresh at most twice a second
+    setText(head, f.text); setText(sub, f.sub);
+    headKey = f.key; headAt = t;
+  }
+  setText($('linkline'), linkSummary(ev.link));
+  sparkMax = Math.max(1, ...LANE_IDS.flatMap(id => ev.lanes[id].spark));
+  for (const id of LANE_IDS) { renderLaneText(lanes[id], ev.lanes[id]); lanes[id].spark.dirty = true; }
+}
+
+// ---------- drawing ----------
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function dot(ctx, x, y, color, alpha, r = 3.5) {
+  ctx.globalAlpha = alpha; ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+}
+function cross(ctx, x, y, alpha) {
+  ctx.globalAlpha = alpha; ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x - 4, y - 4); ctx.lineTo(x + 4, y + 4); ctx.moveTo(x + 4, y - 4); ctx.lineTo(x - 4, y + 4);
+  ctx.stroke(); ctx.globalAlpha = 1;
+}
+function flightFrame(cv) {
+  const { ctx, w, h } = cv, box = clamp(w * 0.14, 64, 88), lay = { box, x0: box + 8, x1: w - box - 8, top: 12, bot: h - 36 };
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 1;
+  ctx.strokeStyle = COLORS.grid; ctx.setLineDash([2, 6]); ctx.beginPath();
+  for (let i = 1; i <= 3; i++) { const y = lay.top + ((lay.bot - lay.top) * i) / 4; ctx.moveTo(lay.x0, y); ctx.lineTo(lay.x1, y); }
+  ctx.stroke(); ctx.setLineDash([]);
+  for (const [x, label] of [[0, 'Sender'], [w - box, 'Receiver']]) {
+    rrect(ctx, x + 0.5, lay.top + 0.5, box - 1, lay.bot - lay.top, 10);
+    ctx.fillStyle = COLORS.faint; ctx.fill(); ctx.strokeStyle = COLORS.grid; ctx.stroke();
+    ctx.fillStyle = COLORS.soft; ctx.fillText(label, x + box / 2, (lay.top + lay.bot) / 2);
+  }
+  return lay;
+}
+function drawFlight(lane, T) {
+  const cv = lane.flight;
+  if (!cv.ctx || cv.w <= 0 || cv.h <= 0) return;
+  const lay = flightFrame(cv), ctx = cv.ctx, span = lay.x1 - lay.x0, band = lay.bot - lay.top - 16;
+  if (reduced) { // static picture: the last 40 packets, oldest first, lost ones dropped below and crossed out
+    lane.recent.forEach((e, i) => {
+      const x = lay.x0 + (span * ((i % 20) + 0.5)) / 20, row = Math.floor(i / 20);
+      if (e.rx === null) { const y = lay.bot + 12 + row * 12; dot(ctx, x, y, KIND_COLOR[e.k], 0.6); cross(ctx, x, y, 0.9); }
+      else dot(ctx, x, (lay.top + lay.bot) / 2 - 8 + row * 16, KIND_COLOR[e.k], 1);
+    });
+    return;
+  }
+  let drawn = 0;
+  for (const p of T === null ? [] : lane.pk.values()) {
+    const age = T - p.start;
+    if (age < 0) continue;
+    const y = lay.top + 8 + p.y * band, color = KIND_COLOR[p.k];
+    const dropAge = p.lost ? age - p.dur * p.dropF : -1;
+    if (dropAge < 0) {
+      if (age <= p.dur) { dot(ctx, lay.x0 + (span * age) / p.dur, y, color, 1); drawn++; }
+    } else if (dropAge < 0.8) { // falls away and fades
+      const x = lay.x0 + span * p.dropF + dropAge * 30, yy = y + 40 * dropAge + 220 * dropAge * dropAge;
+      dot(ctx, x, yy, color, (1 - dropAge / 0.8) * 0.7); cross(ctx, x, yy, 1 - dropAge / 0.8);
+      drawn++;
+    }
+  }
+  const L = lane.data;
+  if (!drawn && L && L.done) { // idle after finishing: say so instead of showing an empty link
+    const mid = (lay.top + lay.bot) / 2, cx = (lay.x0 + lay.x1) / 2;
+    ctx.fillStyle = COLORS.soft; ctx.fillText(`Finished ${fmtBytes(L.total)} in ${fmtSecs(L.secs)}`, cx, mid - 10);
+    ctx.fillStyle = COLORS.dusk; ctx.fillText('waiting for the other lane', cx, mid + 10);
+  }
+}
+function drawStream(lane, T) {
+  const cv = lane.stream;
+  if (!cv.ctx || cv.w <= 0 || cv.h <= 0) return;
+  const { ctx, w, h } = cv, pad = 14, y = h / 2, span = w - 2 * pad;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = COLORS.grid; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
+  ctx.lineWidth = 1; ctx.beginPath();
+  for (let i = 0; i <= LAP / 60; i++) { const x = pad + (span * i * 60) / LAP; ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); }
+  ctx.stroke();
+  const at = reduced || T === null ? Infinity : T;
+  const fr = sampleAt(lane.frames, at), se = sampleAt(lane.sents, at);
+  if (fr === null) {
+    ctx.font = FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = COLORS.dusk;
+    ctx.fillText('Waiting for the stream', w / 2, y - 10);
+    return;
+  }
+  const pos = v => pad + (span * (((v % LAP) + LAP) % LAP)) / LAP;
+  if (se !== null) {
+    ctx.strokeStyle = COLORS.soft; ctx.globalAlpha = 0.6; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(pos(se), y, 11, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  dot(ctx, pos(fr), y, LANE_COLOR[lane.id], 1, 9);
+}
+function drawSpark(lane) {
+  const cv = lane.spark;
+  if (!cv.ctx || cv.w <= 0 || cv.h <= 0) return;
+  const { ctx, w, h } = cv, s = lane.data ? lane.data.spark : [], top = 18;
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = COLORS.dusk;
+  ctx.fillText(s.length < 2 ? 'Download speed, last 60 s' : `Download speed, last 60 s, scale ${fmtMbit(sparkMax)}`, 0, 0);
+  ctx.strokeStyle = COLORS.grid; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, h - 0.5); ctx.lineTo(w, h - 0.5); ctx.stroke();
+  if (s.length < 2) return;
+  const x = i => w - (s.length - 1 - i) * (w / 59), y = v => h - 1 - (clamp(v / sparkMax, 0, 1) * (h - top - 2));
+  ctx.beginPath(); ctx.moveTo(x(0), y(s[0]));
+  for (let i = 1; i < s.length; i++) ctx.lineTo(x(i), y(s[i]));
+  ctx.strokeStyle = LANE_COLOR[lane.id]; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.lineTo(x(s.length - 1), h); ctx.lineTo(x(0), h); ctx.closePath();
+  ctx.globalAlpha = 0.16; ctx.fillStyle = LANE_COLOR[lane.id]; ctx.fill(); ctx.globalAlpha = 1;
+}
+
+function frame() {
+  try {
+    const T = clockNow(), rt = T === null ? null : T - RENDER_DELAY;
+    if (canvases.some(cv => cv.ctx && cv.dpr !== (window.devicePixelRatio || 1))) canvases.forEach(fitCanvas);
+    for (const id of LANE_IDS) {
+      const lane = lanes[id];
+      if (!reduced || lane.dirty || lane.flight.dirty || lane.stream.dirty) {
+        drawFlight(lane, rt); drawStream(lane, rt);
+        lane.flight.dirty = lane.stream.dirty = lane.dirty = false;
+      }
+      if (lane.spark.dirty) { drawSpark(lane); lane.spark.dirty = false; }
+    }
+  } catch (err) {
+    if (!drawFailed) { drawFailed = true; console.error('dashboard draw failed', err); }
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------- data sources: live SSE, or the built-in mock ----------
+let mode = 'connecting', mock = null, mockTimer = null, es = null, lastLiveMs = -1e9, lastConnectMs = -1e9;
+const startedMs = performance.now();
+
+function setStatus() {
+  const el = $('status');
+  setText(el, mode === 'live' ? 'Live from Undertow' : mode === 'mock' ? 'Demo data, not connected to Undertow' : 'Connecting to Undertow');
+  if (el) el.className = `status ${mode}`;
+}
+
+function handleData(raw, src) {
+  try {
+    if (src === 'live') {
+      lastLiveMs = performance.now();
+      if (mode !== 'live') goLive();
+    } else if (mode !== 'mock') return;
+    const ev = normEvent(raw);
+    if (!ev) return;
+    const t = ev.t ?? (clock.lastT ?? 0) + 0.05;
+    if (clock.lastT !== null && t < clock.lastT - 0.5) resetView();
+    clockFeed(t);
+    for (const id of LANE_IDS) if (ev.lanes[id].present) ingestLane(lanes[id], ev.lanes[id], t, ev.link);
+    updateMemo(ev, memo);
+    renderText(ev);
+    renderMulti(raw && raw.multi);
+    syncSliders(ev.link);
+  } catch (err) {
+    console.error('dashboard could not use an update', err);
+  }
+}
+
+/** The "two routes" panel; hidden when the server sends no multipath data (e.g. mock mode). */
+function renderMulti(m) {
+  const box = document.getElementById('multi');
+  if (!m || !Array.isArray(m.routes)) { box.hidden = true; return; }
+  box.hidden = false;
+  const mb = v => (Number.isFinite(v) ? v : 0).toFixed(1);
+  const rows = m.routes.map(r => {
+    const up = r.up !== false;
+    const share = Math.max(0, Math.min(1, Number(r.share) || 0));
+    const name = String(r.name ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    return `<div class="route${up ? '' : ' down'}"><span>${name}</span><div class="bar"><i style="width:${up ? (share * 100).toFixed(1) : 0}%"></i></div><span>${up ? mb(r.mbit) + ' Mbit/s' : 'unplugged'}</span></div>`;
+  }).join('');
+  document.getElementById('routes').innerHTML = rows;
+  const dl = (d, id, extra) => {
+    if (!d) return;
+    const pct = d.total ? Math.min(100, 100 * d.bytes / d.total) : 0;
+    document.getElementById(id + '-bar').style.width = pct.toFixed(1) + '%';
+    document.getElementById(id).textContent = d.done
+      ? `Finished ${(d.total / 1e6).toFixed(0)} MB in ${mb(d.secs)} s${extra}`
+      : `${(d.bytes / 1e6).toFixed(1)} MB · ${mb(d.mbit)} Mbit/s · ${mb(d.secs)} s`;
+  };
+  dl(m.both, 'mp-both', m.both && m.both.runs ? ` · ${m.both.runs} run${m.both.runs > 1 ? 's' : ''} done` : '');
+  dl(m.wifi_only, 'mp-one', '');
+  document.getElementById('unplug').textContent = m.wifi_up === false ? 'Plug Wi-Fi back in' : 'Unplug Wi-Fi';
+}
+
+function startMock() {
+  if (mode === 'mock') return;
+  resetView();
+  mode = 'mock';
+  mock = createMock(7);
+  mockTimer = setInterval(() => handleData(mock.step(0.05), 'mock'), 50);
+  setStatus();
+}
+function goLive() {
+  if (mockTimer !== null) clearInterval(mockTimer);
+  mockTimer = null; mock = null;
+  resetView();
+  mode = 'live';
+  setStatus();
+}
+function connect() {
+  lastConnectMs = performance.now();
+  try { es = new EventSource('/events'); } catch (err) { startMock(); return; }
+  es.onmessage = m => {
+    let obj;
+    try { obj = JSON.parse(m.data); } catch (err) { return; }
+    handleData(obj, 'live');
+  };
+  es.onerror = () => { if (es && es.readyState === 2 && mode !== 'live') startMock(); };
+}
+function watchdog() {
+  const now = performance.now();
+  if (mode !== 'mock' && now - lastLiveMs > 3000 && now - startedMs > 3000) startMock();
+  if (mode === 'mock' && es && es.readyState === 2 && now - lastConnectMs > 5000) { es.close(); connect(); }
+}
+
+// ---------- controls ----------
+let pending = {}, pendTimer = null, lastInputMs = -1e9;
+function showSlider(s, v) { const el = $(s.id); setText($(`${s.id}-val`), s.fmt(v ?? Number(el ? el.value : 0))); }
+function sendControl(body) {
+  if (mode === 'mock') { if (mock) mock.control(body); return; }
+  if (typeof fetch !== 'function') return;
+  fetch('/control', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+}
+function flushControl() {
+  if (pendTimer !== null) clearTimeout(pendTimer);
+  pendTimer = null;
+  const body = pending;
+  pending = {};
+  if (Object.keys(body).length) sendControl(body);
+}
+function queueControl(obj, immediate) {
+  Object.assign(pending, obj);
+  if (pendTimer !== null) clearTimeout(pendTimer);
+  pendTimer = setTimeout(flushControl, immediate ? 0 : 150);
+}
+/** Reflect the server's link settings unless the user touched a control in the last 1.5 s. */
+function syncSliders(link) {
+  if (pendTimer !== null || performance.now() - lastInputMs < 1500) return;
+  for (const s of SLIDERS) {
+    const el = $(s.id), v = link[s.key];
+    if (!el || v === null || document.activeElement === el) continue;
+    if (Number(el.value) !== v) el.value = String(v);
+    showSlider(s, v);
+  }
+}
+const on = (id, type, fn) => { const el = $(id); if (el) el.addEventListener(type, fn); };
+for (const s of SLIDERS) {
+  showSlider(s);
+  on(s.id, 'input', () => {
+    lastInputMs = performance.now();
+    const v = Number($(s.id).value);
+    showSlider(s, v);
+    queueControl({ [s.key]: v }, false);
+  });
+}
+for (const [id, preset] of Object.entries(PRESETS)) {
+  on(id, 'click', () => {
+    lastInputMs = performance.now();
+    for (const s of SLIDERS) {
+      if (preset[s.key] === undefined) continue;
+      const el = $(s.id);
+      if (el) el.value = String(preset[s.key]);
+      showSlider(s, preset[s.key]);
+    }
+    queueControl(preset, true);
+  });
+}
+on('microwave', 'click', () => { flushControl(); sendControl({ action: 'microwave' }); });
+on('unplug', 'click', () => { sendControl({ action: 'unplug' }); });
+on('restart', 'click', () => { flushControl(); sendControl({ action: 'restart' }); memo = newMemo(); });
+
+// ---------- start ----------
+if (motionMq && motionMq.addEventListener) {
+  motionMq.addEventListener('change', e => { reduced = e.matches; LANE_IDS.forEach(id => { lanes[id].dirty = true; }); });
+}
+if (typeof ResizeObserver === 'function') {
+  const ro = new ResizeObserver(() => canvases.forEach(fitCanvas));
+  canvases.forEach(cv => { if (cv.c) ro.observe(cv.c); });
+} else {
+  window.addEventListener('resize', () => canvases.forEach(fitCanvas));
+}
+canvases.forEach(fitCanvas);
+const params = new URLSearchParams(location.search || '');
+if (params.has('mock') || location.protocol === 'file:' || typeof EventSource !== 'function') startMock();
+else { setStatus(); connect(); setInterval(watchdog, 1000); }
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

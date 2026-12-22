@@ -1,0 +1,33 @@
+# Every day: make patches for new versions of the programs in updates/watch.json and publish them
+# in the release called "updates", where Undertow looks for them.
+name: updates
+on:
+  schedule: [{ cron: "17 5 * * *" }]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: updates
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked -p undertow
+      - name: Fetch the current list
+        run: |
+          gh release view updates >/dev/null 2>&1 || gh release create updates --prerelease --title "Update patches" --notes "Small patches Undertow uses to rebuild new versions of programs from old ones. Not a download for people."
+          mkdir -p out
+          gh release download updates --dir out --pattern updates.tsv --pattern made.json || true
+      - name: Make patches
+        id: make
+        continue-on-error: true
+        run: python3 updates/make.py target/release/undertow out
+      - name: Publish (patches first, then the list that mentions them)
+        run: |
+          shopt -s nullglob
+          for f in out/*.utp; do gh release upload updates "$f" --clobber; done
+          for f in out/updates.tsv out/made.json; do [ -e "$f" ] && gh release upload updates "$f" --clobber; done
+      - if: steps.make.outcome == 'failure'
+        run: echo "::error::some programs failed, see the step above" && exit 1

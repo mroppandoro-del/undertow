@@ -1,0 +1,8 @@
+[package]
+name = "ut-delta"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ut-twin = { path = "../ut-twin" }
+miniz_oxide = "0.8"

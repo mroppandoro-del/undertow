@@ -1,0 +1,12 @@
+[package]
+name = "undertow"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ut-delta = { path = "../ut-delta" }
+ut-core = { path = "../ut-core" }
+ut-impair = { path = "../ut-impair" }
+ut-net = { path = "../ut-net" }
+ut-tunnel = { path = "../ut-tunnel" }
+ut-twin = { path = "../ut-twin" }

@@ -1,0 +1,42 @@
+# Push a tag like v0.1.0 and this builds Undertow for Windows, Mac and Linux and puts the files
+# on the Releases page.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, targets: x86_64-pc-windows-msvc, file: Undertow.exe }
+          - { os: macos-latest, targets: aarch64-apple-darwin x86_64-apple-darwin, file: Undertow-Mac.tar.gz }
+          - { os: ubuntu-22.04, targets: x86_64-unknown-linux-gnu, file: Undertow-Linux.tar.gz }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    env:
+      # No Visual C++ runtime needed on the user's PC.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: for t in ${{ matrix.targets }}; do rustup target add $t; cargo build --release --locked -p undertow --target $t; done
+      - name: Package
+        run: |
+          case "${{ runner.os }}" in
+            Windows) cp target/x86_64-pc-windows-msvc/release/undertow.exe Undertow.exe; ./Undertow.exe selftest ;;
+            macOS) lipo -create -output Undertow target/*-apple-darwin/release/undertow; ./Undertow selftest; tar czf Undertow-Mac.tar.gz Undertow ;;
+            Linux) cp target/x86_64-unknown-linux-gnu/release/undertow Undertow; ./Undertow selftest; tar czf Undertow-Linux.tar.gz Undertow ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.file }}", path: "${{ matrix.file }}" }
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - run: sha256sum Undertow* > SHA256SUMS.txt && gh release create "$GITHUB_REF_NAME" Undertow* SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --title "Undertow $GITHUB_REF_NAME" --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }

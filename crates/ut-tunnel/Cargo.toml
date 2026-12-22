@@ -1,0 +1,11 @@
+[package]
+name = "ut-tunnel"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ut-core = { path = "../ut-core" }
+ut-net = { path = "../ut-net" }
+
+[dev-dependencies]
+ut-impair = { path = "../ut-impair" }
