@@ -20,7 +20,9 @@ env:
     - **Mac:** download `Undertow-Mac.tar.gz`, open it, double-click `Undertow`, then allow it in *System Settings, Privacy & Security*.
     - **Linux:** download `Undertow-Linux.tar.gz`, unpack it, run `./Undertow`.
 
-    Close its window and everything is back the way it was. This is the first public version: if something is off, open an issue.
+    Then press **Test my internet**: it opens 40 well-known sites with and without Undertow and tells you honestly if it helps on your line.
+
+    Close its window and everything is back the way it was. Undertow is young: if something is off, open an issue.
 jobs:
   build:
     strategy:

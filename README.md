@@ -2,6 +2,11 @@
 
 **Download it, run it, and pages stop hanging.** No setup, no account, no admin rights.
 
+![A result of the built-in test on a busy home line: pages answered 39% sooner, 2 stuck pages became 0](docs/test-result.png)
+
+*Its built-in test on a real home line with big downloads running. Press **Test my internet** and
+see what it does on yours: if it doesn't help, it says so.*
+
 ## Get it
 
 | | Download from the [latest release](../../releases/latest) | Then |
@@ -67,6 +72,10 @@ encrypted web server behind a simulated line; 13% is the loss once measured on a
   line, and Godot 4.7 to 4.8 changed so much that no patch is worth making.
 - **Opens connections before you ask**, once it has learned which ones usually come next.
 - **Faster big downloads.** Paste a link on its page: 8 connections at once, resuming if one breaks.
+- **"Test my internet."** Opens 40 well-known sites twice, with and without Undertow at the same
+  moment, and says plainly which was better, if either. It's built to be fair: random order,
+  guessing ahead switched off, and a win is only called when luck is an unlikely explanation.
+  (`undertow test --plain` tests the test: everything clever off, so it should find no win.)
 - **"Is it my Wi-Fi?"** A 10 second check with a plain answer.
 
 What it doesn't do: raise your line's top speed, or help once a page is already open and

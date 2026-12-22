@@ -105,14 +105,17 @@ pub fn run_local(listen: SocketAddr) -> io::Result<()> {
 pub fn run_local_on(listeners: Vec<TcpListener>, hub: Arc<Hub>) -> io::Result<()> {
     let pool = Arc::new(Mutex::new(Pool::default()));
     let habits = Arc::new(Mutex::new(Habits::default()));
-    let hs: Vec<_> = listeners.into_iter().map(|l| { let (p, h, u) = (pool.clone(), habits.clone(), hub.clone()); std::thread::spawn(move || accept_loop(l, p, h, u)) }).collect();
+    let hs: Vec<_> = listeners.into_iter().map(|l| { let (p, h, u) = (pool.clone(), habits.clone(), hub.clone()); std::thread::spawn(move || accept_loop(l, p, h, u, std::env::var_os("UNDERTOW_NO_PREDICT").is_none())) }).collect();
     for h in hs { let _ = h.join(); }
     Ok(())
 }
 
-fn accept_loop(listener: TcpListener, pool: Arc<Mutex<Pool>>, habits: Arc<Mutex<Habits>>, hub: Arc<Hub>) {
+/// One more listener on the same state that never guesses ahead and whose traffic teaches no
+/// habits: for measuring.
+pub fn run_local_unpredicted(listener: TcpListener, hub: Arc<Hub>) { accept_loop(listener, Default::default(), Default::default(), hub, false) }
+
+fn accept_loop(listener: TcpListener, pool: Arc<Mutex<Pool>>, habits: Arc<Mutex<Habits>>, hub: Arc<Hub>, predict: bool) {
     let log = std::env::var_os("UNDERTOW_LOG").is_some();
-    let predict = std::env::var_os("UNDERTOW_NO_PREDICT").is_none();
     for conn in listener.incoming() {
         let Ok(mut app) = conn else { continue };
         let (pool, habits, hub) = (pool.clone(), habits.clone(), hub.clone());

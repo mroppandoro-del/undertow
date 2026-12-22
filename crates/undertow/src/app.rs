@@ -3,7 +3,7 @@
 //! off switch. Closing it puts the setting back, and so does a crash: a tiny helper process
 //! waits on a pipe for this one to end, however it ends, and cleans up.
 
-use crate::{autoproxy, get, wifi};
+use crate::{autoproxy, compare, get, wifi};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -29,6 +29,7 @@ struct App {
     note: Mutex<String>,
     download: Mutex<Option<Download>>,
     wifi: Mutex<String>,
+    test: Arc<Mutex<compare::Test>>,
     guard: Mutex<Option<Child>>,
 }
 
@@ -91,8 +92,8 @@ impl App {
         let (limit, lag, quiet) = self.hub.shield.status();
         let dl = self.download.lock().unwrap().clone();
         let dl = dl.map_or("null".into(), |d| format!(r#"{{"name":{},"got":{},"total":{},"state":{}}}"#, js(&d.name), d.progress.got.load(Relaxed), d.progress.total.load(Relaxed), js(&d.state)));
-        format!(r#"{{"on":{},"note":{},"down":{down},"up":{up},"opened":{},"active":{},"rescued":{},"raced":{},"prewarmed":{},"limit":{limit},"lag":{lag:.0},"quiet":{quiet:.0},"download":{dl},"wifi":{}}}"#,
-            *self.on.lock().unwrap(), js(&self.note.lock().unwrap()), self.hub.opened.load(Relaxed), self.hub.active.load(Relaxed), self.hub.rescued.load(Relaxed), self.hub.raced.load(Relaxed), self.hub.prewarmed.load(Relaxed), js(&self.wifi.lock().unwrap()))
+        format!(r#"{{"on":{},"note":{},"down":{down},"up":{up},"opened":{},"active":{},"rescued":{},"raced":{},"prewarmed":{},"limit":{limit},"lag":{lag:.0},"quiet":{quiet:.0},"download":{dl},"wifi":{},"test":{}}}"#,
+            *self.on.lock().unwrap(), js(&self.note.lock().unwrap()), self.hub.opened.load(Relaxed), self.hub.active.load(Relaxed), self.hub.rescued.load(Relaxed), self.hub.raced.load(Relaxed), self.hub.prewarmed.load(Relaxed), js(&self.wifi.lock().unwrap()), test_json(&self.test.lock().unwrap()))
     }
 
     fn start_download(self: &Arc<Self>, url: String) -> Result<(), String> {
@@ -121,6 +122,18 @@ impl App {
         { let mut w = self.wifi.lock().unwrap(); if w.as_str() == "running" { return; } *w = "running".into(); }
         let app = self.clone();
         std::thread::spawn(move || { let r = wifi::check_router(10.0).unwrap_or_else(|e| e); *app.wifi.lock().unwrap() = r; });
+    }
+
+    fn start_test(self: &Arc<Self>) {
+        {
+            let mut t = self.test.lock().unwrap();
+            if !t.pairs.is_empty() && t.verdict.is_none() { return; } // already running
+            *t = compare::Test { pairs: vec![[None; 2]], verdict: None };
+        }
+        let app = self.clone();
+        std::thread::spawn(move || if let Err(e) = compare::run_into(&app.hub, &app.test) {
+            app.test.lock().unwrap().verdict = Some(compare::Verdict { kind: "none", title: "The test didn't work".into(), text: e });
+        });
     }
 
     fn stop(&self) -> ! {
@@ -160,10 +173,19 @@ impl App {
             ("POST", "/off") => { self.switch(false); reply(&mut s, "200 OK", "application/json", &self.json()) }
             ("POST", "/get") => match self.start_download(String::from_utf8_lossy(&body).trim().to_string()) { Ok(()) => reply(&mut s, "200 OK", "text/plain", ""), Err(e) => reply(&mut s, "400 Bad Request", "text/plain", &e) },
             ("POST", "/wifi") => { self.start_wifi(); reply(&mut s, "200 OK", "text/plain", "") }
+            ("POST", "/test") => { self.start_test(); reply(&mut s, "200 OK", "text/plain", "") }
             ("POST", "/quit") => { let _ = reply(&mut s, "200 OK", "text/plain", ""); self.stop() }
             _ => reply(&mut s, "404 Not Found", "text/plain", "not found"),
         }
     }
+}
+
+/// `null`, or the pairs so far (milliseconds, -1 while waiting) and the verdict once there is one.
+fn test_json(t: &compare::Test) -> String {
+    if t.pairs.is_empty() { return "null".into(); }
+    let side = |k: usize| t.pairs.iter().map(|p| p[k].map_or("-1".into(), |m| format!("{m:.0}"))).collect::<Vec<_>>().join(",");
+    let v = t.verdict.as_ref().map_or("null".into(), |v| format!(r#"{{"kind":{},"title":{},"text":{}}}"#, js(v.kind), js(&v.title), js(&v.text)));
+    format!(r#"{{"without":[{}],"with":[{}],"verdict":{v}}}"#, side(0), side(1))
 }
 
 fn reply(s: &mut TcpStream, status: &str, kind: &str, body: &str) -> std::io::Result<()> {
@@ -210,7 +232,7 @@ pub fn start(open: bool) -> Result<(), String> {
     let app = Arc::new(App {
         pac_url: format!("http://{host}{}?{}", autoproxy::PAC_PATH, &token[..8]),
         hub: hub.clone(), ports, host: host.clone(), token: token.clone(),
-        on: Mutex::new(false), note: Mutex::default(), download: Mutex::default(), wifi: Mutex::default(), guard: Mutex::default(),
+        on: Mutex::new(false), note: Mutex::default(), download: Mutex::default(), wifi: Mutex::default(), test: Default::default(), guard: Mutex::default(),
     });
     std::thread::spawn(move || ut_tunnel::run_local_on(proxies, hub));
     let a2 = app.clone();

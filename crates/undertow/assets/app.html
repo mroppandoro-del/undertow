@@ -29,6 +29,7 @@ input { flex: 1 1 240px; min-width: 0; font: inherit; min-height: 44px; padding:
 input::placeholder { color: #9486a6; }
 progress { width: 100%; height: 8px; margin-top: 14px; accent-color: var(--rose); }
 pre { white-space: pre-wrap; font: inherit; color: var(--soft); margin: 12px 0 0; }
+canvas { display: block; width: 100%; height: auto; margin-top: 16px; border: 1px solid var(--line); border-radius: 10px; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -43,6 +44,15 @@ pre { white-space: pre-wrap; font: inherit; color: var(--soft); margin: 12px 0 0
     <button class="main" id="switch" disabled>Turn off</button>
     <button id="quit">Close Undertow</button>
   </div>
+  <section>
+    <h2>Does it help on my line?</h2>
+    <p>Opens 40 well-known sites twice, with and without Undertow at the same moment, and shows you the result. About 40 seconds.</p>
+    <div class="row" style="margin-top:12px"><button id="test">Test my internet</button></div>
+    <p id="testout" role="status" style="margin-top:12px"></p>
+    <canvas id="pic" width="1200" height="630" role="img" hidden></canvas>
+    <div class="row" id="share" style="margin-top:12px" hidden><button id="save">Save picture</button><button id="copy">Copy picture</button></div>
+    <p id="shareout" role="status" style="margin-top:8px"></p>
+  </section>
   <dl>
     <dt>Coming in through Undertow</dt><dd id="speed">–</dd>
     <dt>Lag right now</dt><dd id="lag">–</dd>
@@ -87,9 +97,65 @@ function show(s) {
     if (busy && d.total) $('bar').value = d.got / d.total; else $('bar').removeAttribute('value');
     $('dl').textContent = busy ? `${d.name}: ${mb(d.got)}${d.total ? ' of ' + mb(d.total) : ''}` : `${d.name}. ${d.state}`;
   }
+  showTest(s.test);
   $('wifi').disabled = s.wifi === 'running';
   $('wifiout').textContent = s.wifi === 'running' ? 'Checking…' : s.wifi;
 }
+// The test's picture: one dot per page, both rows in the same order, so a stuck page on one side
+// can be seen against the same page on the other. Nothing about the person or the line is in it.
+const STUCK = 1000, stuck = v => v.filter(x => x > STUCK).length;
+let drawn = '';
+function showTest(t) {
+  const key = JSON.stringify(t);
+  if (key === drawn) return;
+  drawn = key;
+  const v = t && t.verdict, running = t && !v, some = t && t.with.length > 1;
+  $('test').disabled = !!running; $('test').textContent = running ? 'Testing…' : v ? 'Test again' : 'Test my internet';
+  $('pic').hidden = !some; $('share').hidden = !(v && v.kind !== 'none');
+  if (!t) return;
+  const done = t.with.filter((x, i) => x >= 0 && t.without[i] >= 0).length;
+  $('testout').textContent = v ? `${v.title}${v.title.endsWith('.') ? '' : '.'} ${v.text}` : some ? `${done} of ${t.with.length} pages` : 'Starting…';
+  if (running) $('shareout').textContent = '';
+  if (some) draw(t);
+}
+function draw(t) {
+  const c = $('pic').getContext('2d'), v = t.verdict, n = t.with.length;
+  const font = (px, weight = 400) => c.font = `${weight} ${px}px Inter, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif`;
+  c.fillStyle = '#1c1626'; c.fillRect(0, 0, 1200, 630);
+  c.fillStyle = '#f3ecf7'; c.textAlign = 'left'; font(46, 700);
+  const lines = ['']; // the headline, over two lines if need be
+  for (const w of (v ? v.title : 'Testing…').split(' ')) { const next = (lines.at(-1) + ' ' + w).trim(); if (c.measureText(next).width > 1072) lines.push(w); else lines[lines.length - 1] = next; }
+  lines.slice(0, 2).forEach((l, i) => c.fillText(l, 64, 96 + i * 56));
+  const row = (name, list, y) => {
+    const ok = list.filter(x => x >= 0), avg = ok.reduce((a, b) => a + b, 0) / (ok.length || 1);
+    c.fillStyle = '#f3ecf7'; font(28, 600); c.textAlign = 'left'; c.fillText(name, 64, y);
+    c.textAlign = 'right'; c.fillStyle = stuck(list) ? '#ff8fa3' : '#b9a9c9'; font(28, 600);
+    c.fillText(`${stuck(list)} stuck`, 1136, y);
+    const w = c.measureText(`${stuck(list)} stuck`).width;
+    c.fillStyle = '#b9a9c9'; font(24); if (ok.length) c.fillText(`${Math.round(avg)} ms average`, 1136 - w - 28, y);
+    const per = Math.ceil(n / 2), step = 1072 / per;
+    list.forEach((x, i) => {
+      const bad = x > STUCK;
+      c.beginPath(); c.arc(64 + step * (i % per + .5), y + 38 + 34 * Math.floor(i / per), bad ? 11 : 7, 0, 7);
+      c.fillStyle = x < 0 ? '#2c2339' : bad ? '#ff8fa3' : '#8b7a9e'; c.fill();
+    });
+  };
+  row('Without Undertow', t.without, 240); row('With Undertow', t.with, 392);
+  c.textAlign = 'left'; c.fillStyle = '#b9a9c9'; font(22);
+  c.fillText(`Each dot is a page, opened both ways at the same moment. Stuck: took over 1 second to answer.`, 64, 528);
+  c.fillStyle = '#f3ecf7'; font(24, 600); c.fillText('github.com/mroppandoro-del/undertow', 64, 578);
+  $('pic').setAttribute('aria-label', `Without Undertow: ${stuck(t.without)} of ${n} pages stuck. With Undertow: ${stuck(t.with)}.`);
+}
+const picture = () => new Promise(done => $('pic').toBlob(done, 'image/png'));
+$('test').onclick = async () => { $('test').disabled = true; $('shareout').textContent = ''; await call('/test'); tick(); };
+$('save').onclick = async () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(await picture()); a.download = 'my-internet-with-undertow.png'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000); $('shareout').textContent = 'Saved in Downloads.';
+};
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture() })]); $('shareout').textContent = 'Copied. Paste it in a chat or a post.'; }
+  catch { $('shareout').textContent = "This browser can't copy pictures. Save it instead."; }
+};
 async function tick() {
   if (closed) return;
   try { show(await (await call('/state')).json()); }

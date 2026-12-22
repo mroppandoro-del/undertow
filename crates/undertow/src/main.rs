@@ -3,6 +3,7 @@ mod app;
 mod args;
 mod autoproxy;
 mod bench;
+mod compare;
 mod dash;
 mod demo;
 mod filexfer;
@@ -19,6 +20,7 @@ const USAGE: &str = "undertow: send data as equations instead of numbered packet
 usage:
   undertow                                       just run it: switches on, opens its page (same as a double-click)
   undertow start [--no-open]  |  undertow stop
+  undertow test                                  open 40 sites with and without Undertow: does it help on this line?
   undertow demo   [--port 8080]                  live side-by-side dashboard (simulated link)
   undertow bench  [--quick] [--multipath] [--out FILE.csv]   A/B sweep in the simulator
   undertow send   FILE --to ADDR[,ADDR] [--via LOCAL_IP[,LOCAL_IP]] [--mode fountain|arq]
@@ -55,6 +57,7 @@ fn main() {
         Some("selftest") => { if selftest::run_all() { Ok(()) } else { std::process::exit(1) } }
         Some("tunnel") => tunnel(&a),
         Some("probe") => probe::run(&a),
+        Some("test") => compare::run(&a),
         Some("wifi") => wifi::run(&a),
         Some("proxy") => {
             let listen: std::net::SocketAddr = a.get("listen").unwrap_or("127.0.0.1:1080").parse().map_err(|e| format!("--listen: {e}")).unwrap_or_else(|e: String| { eprintln!("undertow: {e}"); std::process::exit(2) });

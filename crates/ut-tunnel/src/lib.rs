@@ -14,7 +14,7 @@ pub mod dns;
 pub mod local;
 pub mod race;
 pub mod shield;
-pub use local::{run_local, run_local_on, Hub};
+pub use local::{run_local, run_local_on, run_local_unpredicted, Hub};
 
 use engine::{AppEv, Cmd, Engine, MAX_QUEUED};
 use std::io::{self, Read, Write};
