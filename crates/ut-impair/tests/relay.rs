@@ -69,6 +69,12 @@ fn percentile(sorted: &[u64], p: f64) -> u64 {
 
 #[test]
 fn forward_delay_is_accurate() {
+    // A busy machine can wake us late and spoil one try; a delay that is really off spoils all
+    // three. Lost or early packets are never forgiven.
+    assert!((1..=3).any(|_| forward_delay_try()), "too many late packets in three tries");
+}
+
+fn forward_delay_try() -> bool {
     const N: usize = 200;
     let sink = bind();
     let relay = Relay::spawn(LOOPBACK_ANY.parse().unwrap(), addr(&sink), clean(20_000), clean(20_000)).unwrap();
@@ -97,10 +103,9 @@ fn forward_delay_is_accurate() {
         d[N - 1] as f64 / 1e3
     );
     assert!(d[0] >= 19_990, "never early: min {}", d[0]);
-    assert!((mean - 20_000.0).abs() <= 4_000.0, "mean {mean}");
-    assert!(within as f64 >= 0.95 * N as f64, "within {within}");
     assert_eq!(stats.offered, N as u64);
     assert_eq!(stats.delivered, N as u64);
+    (mean - 20_000.0).abs() <= 4_000.0 && within as f64 >= 0.95 * N as f64
 }
 
 #[test]

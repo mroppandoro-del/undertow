@@ -8,4 +8,4 @@ jobs:
     env: { RUST_TEST_THREADS: 1 }
     steps:
       - uses: actions/checkout@v4
-      - run: cargo test --release --workspace --locked
+      - run: cargo test --release --workspace --locked --no-fail-fast
