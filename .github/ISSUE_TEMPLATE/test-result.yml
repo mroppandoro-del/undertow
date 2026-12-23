@@ -1,0 +1,27 @@
+name: My test result
+description: Did Undertow help on your internet? "No" is just as useful.
+title: "Test result: "
+body:
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: What did "Test my internet" say?
+      options: ["It helped", "No clear difference", "It was worse", "The test didn't work"]
+    validations: { required: true }
+  - type: textarea
+    id: numbers
+    attributes:
+      label: The numbers
+      description: Average and stuck pages, with and without. Or drag the result picture in here.
+    validations: { required: true }
+  - type: input
+    id: line
+    attributes:
+      label: Your connection
+      placeholder: "Home Wi-Fi, 100 Mbit/s, someone was streaming"
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your computer
+      options: ["Windows", "Mac (Apple Silicon)", "Mac (Intel)", "Linux"]
+    validations: { required: true }

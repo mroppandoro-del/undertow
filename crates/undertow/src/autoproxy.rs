@@ -31,6 +31,14 @@ fn run(program: &str, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&o.stdout).to_string())
 }
 
+/// What to do on a desktop whose proxy setting we can't switch. The part after `?` changes every
+/// run, so it's left out: the address given here keeps working next time.
+#[cfg(any(test, not(any(windows, target_os = "macos"))))]
+fn by_hand(url: &str) -> String {
+    let url = url.split('?').next().unwrap_or(url);
+    format!("this desktop has no proxy setting Undertow can switch (it knows GNOME's). To use it in Firefox: Settings, Network Settings, Automatic proxy configuration URL, and paste {url}")
+}
+
 fn ours(url: &str) -> bool { url.contains("127.0.0.1") && url.contains(PAC_PATH) }
 
 const BUSY: &str = "this computer already uses a proxy (often set by work, school or a VPN), so Undertow left it alone";
@@ -103,7 +111,7 @@ mod os {
 
     pub fn current() -> Option<String> { if get("mode")? == "auto" { get("autoconfig-url") } else { None } }
     pub fn on(url: &str) -> Result<(), String> {
-        let mode = get("mode").ok_or("no desktop proxy setting found (GNOME-style); point your browser at the proxy by hand")?;
+        let mode = get("mode").ok_or_else(|| by_hand(url))?;
         if mode == "manual" || current().is_some_and(|u| !ours(&u)) { return Err(BUSY.into()); }
         run("gsettings", &["set", S, "autoconfig-url", url])?;
         run("gsettings", &["set", S, "mode", "auto"]).map(|_| ())
@@ -135,6 +143,11 @@ pub fn is_on(url: &str) -> bool { os::current().as_deref() == Some(url) }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn by_hand_gives_an_address_that_lasts() {
+        let m = by_hand("http://127.0.0.1:10800/undertow.pac?abcd1234");
+        assert!(m.ends_with("paste http://127.0.0.1:10800/undertow.pac"), "{m}");
+    }
     #[test]
     fn script_falls_back_to_direct_and_settings_parse() {
         let p = pac(&[1080, 1081]);

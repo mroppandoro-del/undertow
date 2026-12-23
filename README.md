@@ -9,18 +9,31 @@ see what it does on yours: if it doesn't help, it says so.*
 
 ## Get it
 
-| | Download from the [latest release](../../releases/latest) | Then |
+| | Download | Then |
 |---|---|---|
-| Windows | `Undertow.exe` | double-click it |
-| Mac | `Undertow-Mac.tar.gz` | open it, then double-click `Undertow` |
-| Linux | `Undertow-Linux.tar.gz` | unpack it, run `./Undertow` |
+| Windows | [**Undertow.exe**](https://github.com/mroppandoro-del/undertow/releases/latest/download/Undertow.exe) | double-click it |
+| Mac | [**Undertow-Mac.tar.gz**](https://github.com/mroppandoro-del/undertow/releases/latest/download/Undertow-Mac.tar.gz) | open it, then double-click `Undertow` |
+| Linux | [**Undertow-Linux.tar.gz**](https://github.com/mroppandoro-del/undertow/releases/latest/download/Undertow-Linux.tar.gz) | unpack it, run `./Undertow` |
 
 It switches itself on and opens a small page with live numbers and an off switch. Close the
 window and everything is back the way it was.
 
 **The first time, your computer will warn you**, because Undertow isn't signed with a paid
 certificate. Windows: *More info*, then *Run anyway*. Mac: *System Settings, Privacy & Security,
-Open Anyway*. You can also read the code and build it yourself (below).
+Open Anyway*. You can also read the code and build it yourself (below), or check your download
+against [SHA256SUMS.txt](https://github.com/mroppandoro-del/undertow/releases/latest/download/SHA256SUMS.txt).
+
+**Worth trying if** pages sometimes hang for a second or more, your Wi-Fi or mobile connection
+drops packets, or everything crawls while something big downloads. **Probably not worth it if**
+your line is already fast and quiet: the gain there is small.
+
+**Is it safe?** It runs on your computer and has no account and no tracking. Secure pages stay
+encrypted between your browser and the site, so Undertow can't read them. It does see which sites
+you connect to, as any proxy must, and it doesn't send that anywhere. For update patches it
+downloads a list from this repository.
+
+**Did it help? Did it not?** Either answer is useful:
+[share your test result](https://github.com/mroppandoro-del/undertow/issues/new?template=test-result.yml).
 
 ## What it does for you
 
@@ -267,13 +280,12 @@ What's different on a Mac:
   The first time, macOS may ask to let Terminal "find devices on your local network": allow it,
   since that is how the checker reaches the router.
 - `undertow get` uses the `curl` that comes with macOS.
-- Linux: running it switches the GNOME-style desktop proxy setting; on other desktops point the
-  browser at it by hand. No Wi-Fi details.
+- Linux: running it switches the GNOME-style desktop proxy setting. On other desktops, paste
+  `http://127.0.0.1:10800/undertow.pac` into your browser's automatic proxy configuration (in
+  Firefox: Settings, Network Settings). No Wi-Fi details.
 
-Status: built and tested on Windows. The whole project (program, tests, examples) compiles
-with no errors or warnings for both Intel (`x86_64-apple-darwin`) and Apple Silicon
-(`aarch64-apple-darwin`) Macs, and the Mac-specific parts are tested against real macOS command
-output. The test suite has not been *run* on a Mac yet.
+Status: the test suite runs on Windows, Linux and an Intel Mac for every change. The Mac download
+also contains an Apple Silicon build, which is compiled but not tested automatically.
 
 ## Using the tunnel for real
 

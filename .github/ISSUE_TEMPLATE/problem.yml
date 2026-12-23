@@ -1,0 +1,16 @@
+name: Something went wrong
+description: A crash, a site that won't open, a setting that wasn't put back.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you got. Please leave out private addresses.
+    validations: { required: true }
+  - type: input
+    id: system
+    attributes:
+      label: System and Undertow version
+      placeholder: "Windows 11, v0.2.0"
+    validations: { required: true }
