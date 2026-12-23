@@ -4,7 +4,7 @@ members = ["crates/ut-core", "crates/ut-impair", "crates/ut-net", "crates/ut-tun
 
 [workspace.package]
 edition = "2021"
-version = "0.2.0"
+version = "0.2.1"
 license = "MIT"
 
 [profile.release]

@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "undertow"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ut-core",
  "ut-delta",
@@ -31,11 +31,11 @@ dependencies = [
 
 [[package]]
 name = "ut-core"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "ut-delta"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "miniz_oxide",
  "ut-twin",
@@ -43,11 +43,11 @@ dependencies = [
 
 [[package]]
 name = "ut-impair"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "ut-net"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ut-core",
  "ut-impair",
@@ -55,7 +55,7 @@ dependencies = [
 
 [[package]]
 name = "ut-tunnel"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ut-core",
  "ut-impair",
@@ -64,4 +64,4 @@ dependencies = [
 
 [[package]]
 name = "ut-twin"
-version = "0.2.0"
+version = "0.2.1"

@@ -15,6 +15,13 @@ see what it does on yours: if it doesn't help, it says so.*
 | Mac | [**Undertow-Mac.tar.gz**](https://github.com/mroppandoro-del/undertow/releases/latest/download/Undertow-Mac.tar.gz) | open it, then double-click `Undertow` |
 | Linux | [**Undertow-Linux.tar.gz**](https://github.com/mroppandoro-del/undertow/releases/latest/download/Undertow-Linux.tar.gz) | unpack it, run `./Undertow` |
 
+Or in a terminal:
+
+```
+curl -L https://github.com/mroppandoro-del/undertow/releases/latest/download/Undertow-Mac.tar.gz | tar xz && ./Undertow      # Mac
+curl -L https://github.com/mroppandoro-del/undertow/releases/latest/download/Undertow-Linux.tar.gz | tar xz && ./Undertow    # Linux
+```
+
 It switches itself on and opens a small page with live numbers and an off switch. Close the
 window and everything is back the way it was.
 
