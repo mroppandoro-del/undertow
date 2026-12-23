@@ -4,6 +4,8 @@ jobs:
   test:
     strategy: { fail-fast: false, matrix: { os: [windows-latest, macos-15-intel, ubuntu-latest] } }
     runs-on: ${{ matrix.os }}
+    # One at a time: many tests measure real delays, and on a small machine they'd slow each other.
+    env: { RUST_TEST_THREADS: 1 }
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --release --workspace --locked
